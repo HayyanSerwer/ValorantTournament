@@ -1,79 +1,394 @@
 "use client";
-import { useActionState } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { saveEvent } from "./actions";
+import { logout } from "../auth-actions";
+import useLiveEvent from "../use-live-event";
+import {
+  clearedResults,
+  identityOrder,
+  isIdentityOrder,
+  randomDraw,
+  replaceTeams,
+  reseed,
+  setByes,
+} from "../../lib/admin-ops.mjs";
+import { validateEvent } from "../../lib/event-schema.mjs";
+import BracketBoard from "./bracket-board";
+import DiscordPanel from "./discord-panel";
+import { DetailsPanel, MatchPanel, TeamPanel, matchName } from "./panels";
+import styles from "./admin.module.css";
 
-const fields = [
-  ["title", "Event name", 60],
-  ["dates", "Event dates", 100],
-  ["server", "Server region", 60],
-  ["prize", "Prize pool", 80],
-  ["announcementTitle", "Announcement title", 100],
-];
+const detailsPanel = { type: "details" };
+const secureRandom = () =>
+  crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 
-export default function EventEditor({ event }) {
-  const [state, action, pending] = useActionState(saveEvent, null);
+export default function EventEditor({ event: initial, username }) {
+  const { event: latest, connected, accept } = useLiveEvent(initial);
+  const [snapshot, setSnapshot] = useState(initial);
+  const [order, setOrder] = useState(identityOrder);
+  const [panel, setPanel] = useState(detailsPanel);
+  const [panelDirty, setPanelDirty] = useState(false);
+  const [result, setResult] = useState(null);
+  // A Discord draw is a draft of all eight seeds: { entries, seeds }.
+  const [draw, setDraw] = useState(null);
+  const [saving, startSaving] = useTransition();
+
+  const seedDirty = !isIdentityOrder(order);
+  const draftActive = seedDirty || draw !== null;
+  const dirty = draftActive || panelDirty;
+  const behind = latest.revision > snapshot.revision;
+  const view = useMemo(() => {
+    if (draw) return replaceTeams(snapshot, draw.seeds);
+    return seedDirty ? reseed(snapshot, order) : snapshot;
+  }, [snapshot, order, seedDirty, draw]);
+  const draftCleared = useMemo(
+    () => (draftActive ? clearedResults(snapshot, view) : []),
+    [snapshot, view, draftActive],
+  );
+  let drawError = "";
+  if (draw)
+    try {
+      validateEvent(view);
+    } catch (problem) {
+      drawError = problem.message;
+    }
+
+  // With nothing unsaved, quietly follow other admins' changes.
+  useEffect(() => {
+    if (behind && !dirty && !saving) setSnapshot(latest);
+  }, [behind, dirty, saving, latest]);
+
+  useEffect(() => {
+    if (!result || result.error) return;
+    const timer = setTimeout(() => setResult(null), 4000);
+    return () => clearTimeout(timer);
+  }, [result]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const confirmDiscard = () =>
+    !dirty || window.confirm("Discard your unsaved changes?");
+
+  function loadLatest() {
+    if (!confirmDiscard()) return;
+    setSnapshot(latest);
+    setOrder(identityOrder());
+    setDraw(null);
+    setPanelDirty(false);
+    setResult(null);
+  }
+
+  function submit(fields, done) {
+    const form = new FormData();
+    form.set("revision", String(snapshot.revision));
+    for (const [key, value] of Object.entries(fields))
+      form.set(key, String(value));
+    setResult(null);
+    startSaving(async () => {
+      let response;
+      try {
+        response = await saveEvent(null, form);
+      } catch {
+        response = {
+          error: true,
+          message:
+            "Could not reach the server. Your edits are kept; try again.",
+        };
+      }
+      if (response.event) {
+        setSnapshot(response.event);
+        accept(response.event);
+        done?.();
+      }
+      setResult(response);
+    });
+  }
+
+  function openPanel(next) {
+    if (draftActive && next.type !== "discord" && next.type !== "details") {
+      setResult({
+        error: true,
+        message: draw
+          ? "Save or cancel the draw before editing matches or teams."
+          : "Save or undo the new seeding before editing matches or teams.",
+      });
+      return;
+    }
+    if (next.type === panel.type && next.id === panel.id) return;
+    if (panelDirty && !window.confirm("Discard the edits in the open panel?"))
+      return;
+    setPanel(next);
+    setPanelDirty(false);
+    setResult(null);
+    requestAnimationFrame(() =>
+      document
+        .getElementById("admin-panel")
+        ?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
+    );
+  }
+
+  // Seeding and panel edits are separate drafts; only one at a time.
+  function beginMove(interactive) {
+    if (!panelDirty) return true;
+    if (!interactive) {
+      setResult({
+        error: true,
+        message: "Save or discard the open panel before moving teams.",
+      });
+      return false;
+    }
+    if (!window.confirm("Discard the edits in the open panel?")) return false;
+    setPanelDirty(false);
+    setPanel(detailsPanel);
+    return true;
+  }
+
+  function startDraw(entries) {
+    if (
+      seedDirty &&
+      !window.confirm("Replace your unsaved seeding with a draw?")
+    )
+      return;
+    setOrder(identityOrder());
+    setDraw({ entries, seeds: randomDraw(entries, secureRandom) });
+    setResult(null);
+  }
+
+  function toggleByes() {
+    const next = setByes(snapshot, !snapshot.byes);
+    const lost = clearedResults(snapshot, next);
+    if (
+      lost.length &&
+      !window.confirm(
+        `Turning byes off clears ${lost.map(matchName).join(", ")}. Continue?`,
+      )
+    )
+      return;
+    submit({ kind: "byes", byes: next.byes ? "on" : "off" });
+  }
+
+  // During a draw, drags rearrange the draft seeds; otherwise the seeding.
+  function swap(a, b) {
+    if (a === b) return;
+    const exchange = (list) => {
+      const next = [...list];
+      [next[a], next[b]] = [next[b], next[a]];
+      return next;
+    };
+    if (draw) setDraw({ ...draw, seeds: exchange(draw.seeds) });
+    else setOrder(exchange);
+    setPanel((current) =>
+      current.type === "details" || current.type === "discord"
+        ? current
+        : detailsPanel,
+    );
+    setResult(null);
+  }
+
+  let sync;
+  if (saving) sync = <span className={styles.saving}>Saving…</span>;
+  else if (behind && dirty)
+    sync = (
+      <span className={styles.warn}>
+        Another admin published changes.{" "}
+        <button className={styles.linkButton} onClick={loadLatest}>
+          Load latest
+        </button>
+      </span>
+    );
+  else if (!connected)
+    sync = <span className={styles.warn}>Offline · retrying</span>;
+  else if (dirty)
+    sync = <span className={styles.pending}>Unsaved changes</span>;
+  else sync = <span className={styles.ok}>All changes live</span>;
+
+  const panelKey = `${panel.type}-${panel.id ?? ""}-${snapshot.revision}`;
+  const draftCount = draftCleared.length;
+  const clearLabel = `Clear ${draftCount} result${draftCount > 1 ? "s" : ""} & save`;
+  const drawTeams = draw ? draw.entries.length : 0;
+  const panelProps = {
+    event: snapshot,
+    saving,
+    onDirty: setPanelDirty,
+    onSave: (fields) => submit(fields, () => setPanelDirty(false)),
+    onClose: () => openPanel(detailsPanel),
+  };
+
   return (
-    <form action={action} className="admin-editor">
-      <fieldset disabled={pending}>
-        <section className="admin-section">
-          <h2>Event details</h2>
-          <p>Saved changes are visible to everyone browsing the tournament.</p>
-          <div className="admin-fields">
-            {fields.map(([name, label, max]) => (
-              <label key={name}>
-                {label}
-                <input
-                  name={name}
-                  defaultValue={event[name]}
-                  maxLength={max}
-                  required
-                />
-              </label>
-            ))}
-          </div>
-          <label>
-            Announcement
-            <textarea
-              name="announcement"
-              defaultValue={event.announcement}
-              maxLength={1200}
-              required
-              rows={4}
+    <main className={styles.page}>
+      <header className={styles.top}>
+        <Link
+          className={styles.back}
+          href="/"
+          onClick={(event) => {
+            if (!confirmDiscard()) event.preventDefault();
+          }}
+        >
+          ← Public site
+        </Link>
+        <h1 className={styles.title}>
+          {snapshot.title} <span>Admin</span>
+        </h1>
+        <p className={styles.sync} role="status">
+          {sync}
+        </p>
+        <span className={styles.user}>{username}</span>
+        <form
+          action={logout}
+          onSubmit={(event) => {
+            if (!confirmDiscard()) event.preventDefault();
+          }}
+        >
+          <button className={styles.ghost}>Sign out</button>
+        </form>
+      </header>
+
+      {result && (
+        <p
+          className={`${styles.flash} ${result.error ? styles.flashError : ""}`}
+          role={result.error ? "alert" : "status"}
+        >
+          {result.message}
+          {result.conflict && behind && (
+            <button className={styles.linkButton} onClick={loadLatest}>
+              Load latest
+            </button>
+          )}
+        </p>
+      )}
+
+      <div className={styles.layout}>
+        <section className={styles.boardColumn} aria-label="Bracket">
+          {draw && (
+            <div
+              className={styles.seedBar}
+              role="region"
+              aria-label="Random draw"
+            >
+              <div>
+                <strong>Random draw</strong>{" "}
+                <span>
+                  {drawTeams} team{drawTeams === 1 ? "" : "s"}
+                  {drawTeams < 8
+                    ? `, ${8 - drawTeams} bye${8 - drawTeams > 1 ? "s" : ""}`
+                    : ""}
+                  . Drag to change pairings. Saving replaces all seeds
+                  {draftCount
+                    ? ` and clears ${draftCleared.map(matchName).join(", ")}`
+                    : ""}
+                  .
+                </span>
+                {drawError && (
+                  <span className={styles.barError}> {drawError}</span>
+                )}
+              </div>
+              <button
+                className={styles.ghost}
+                disabled={saving}
+                onClick={() => setDraw(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className={styles.ghost}
+                disabled={saving}
+                onClick={() => startDraw(draw.entries)}
+              >
+                Reshuffle
+              </button>
+              <button
+                className={draftCount ? styles.danger : styles.primary}
+                disabled={saving || Boolean(drawError)}
+                onClick={() =>
+                  submit(
+                    { kind: "import", seeds: JSON.stringify(draw.seeds) },
+                    () => setDraw(null),
+                  )
+                }
+              >
+                {draftCount ? clearLabel : "Save draw"}
+              </button>
+            </div>
+          )}
+          {seedDirty && !draw && (
+            <div
+              className={styles.seedBar}
+              role="region"
+              aria-label="New seeding"
+            >
+              <div>
+                <strong>New seeding</strong>{" "}
+                <span>
+                  {draftCount
+                    ? `Saving clears: ${draftCleared.map(matchName).join(", ")}.`
+                    : "No results are affected."}
+                </span>
+              </div>
+              <button
+                className={styles.ghost}
+                disabled={saving}
+                onClick={() => setOrder(identityOrder())}
+              >
+                Undo
+              </button>
+              <button
+                className={draftCount ? styles.danger : styles.primary}
+                disabled={saving}
+                onClick={() =>
+                  submit({ kind: "seed", order: order.join(",") }, () =>
+                    setOrder(identityOrder()),
+                  )
+                }
+              >
+                {draftCount ? clearLabel : "Save seeding"}
+              </button>
+            </div>
+          )}
+          <BracketBoard
+            event={view}
+            base={snapshot}
+            order={draw ? identityOrder() : order}
+            selected={panel}
+            disabled={saving}
+            byes={snapshot.byes}
+            onToggleByes={draftActive ? null : toggleByes}
+            onImport={() => openPanel({ type: "discord" })}
+            onSwap={swap}
+            onBeginMove={beginMove}
+            onOpenMatch={(id) => openPanel({ type: "match", id })}
+            onOpenTeam={(slot) => openPanel({ type: "team", id: slot })}
+          />
+        </section>
+        <aside id="admin-panel" className={styles.panel}>
+          {panel.type === "match" && (
+            <MatchPanel key={panelKey} id={panel.id} {...panelProps} />
+          )}
+          {panel.type === "team" && (
+            <TeamPanel key={panelKey} slot={panel.id} {...panelProps} />
+          )}
+          {panel.type === "discord" && (
+            <DiscordPanel
+              key="discord"
+              event={snapshot}
+              drawing={saving}
+              onDraw={startDraw}
+              onClose={() => openPanel(detailsPanel)}
             />
-          </label>
-        </section>
-        <section className="admin-section">
-          <h2>Teams</h2>
-          <p>
-            Add confirmed team names in bracket order. Leave a slot blank until
-            a team is confirmed.
-          </p>
-          <div className="admin-fields">
-            {event.teams.map((team, index) => (
-              <label key={index}>
-                Team slot {index + 1}
-                <input
-                  name={`team-${index}`}
-                  defaultValue={team}
-                  maxLength={40}
-                  placeholder="Unconfirmed"
-                />
-              </label>
-            ))}
-          </div>
-        </section>
-        <div className="admin-save">
-          <p
-            role="status"
-            className={`form-message ${state?.error ? "error" : ""}`}
-          >
-            {state?.message}
-          </p>
-          <button className="button primary" type="submit">
-            {pending ? "Publishing…" : "Publish changes"}
-          </button>
-        </div>
-      </fieldset>
-    </form>
+          )}
+          {panel.type === "details" && (
+            <DetailsPanel key={panelKey} {...panelProps} />
+          )}
+        </aside>
+      </div>
+    </main>
   );
 }

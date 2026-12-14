@@ -29,22 +29,5 @@ export default async function AdminPage() {
         </section>
       </main>
     );
-  const event = await readEvent();
-  return (
-    <main className="admin-page site-container">
-      <header className="admin-heading">
-        <div>
-          <Link className="account-back" href="/">
-            ← Back to tournament
-          </Link>
-          <h1>Tournament admin</h1>
-          <p>Signed in as {session.user.email}</p>
-        </div>
-        <form action={logout}>
-          <button className="button secondary">Sign out</button>
-        </form>
-      </header>
-      <EventEditor event={event} />
-    </main>
-  );
+  return <EventEditor event={await readEvent()} username={session.user.name} />;
 }

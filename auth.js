@@ -1,40 +1,43 @@
 import NextAuth from "next-auth";
-import Google from "next-auth/providers/google";
-import { isAdminEmail, isVerifiedGoogleProfile } from "./lib/admin-policy";
-
+import Credentials from "next-auth/providers/credentials";
+import { authenticateAdmin, activeAdmin } from "./lib/admin-accounts.mjs";
 export function authConfigured() {
-  return Boolean(
-    process.env.AUTH_SECRET &&
-    process.env.AUTH_GOOGLE_ID &&
-    process.env.AUTH_GOOGLE_SECRET,
-  );
+  return Boolean(process.env.AUTH_SECRET);
 }
-
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  providers: [Google],
-  session: { strategy: "jwt", maxAge: 60 * 60 * 8 },
+  providers: [
+    Credentials({
+      credentials: {
+        username: { label: "Username" },
+        password: { label: "Password", type: "password" },
+      },
+      async authorize(credentials) {
+        return authenticateAdmin(credentials.username, credentials.password);
+      },
+    }),
+  ],
+  session: { strategy: "jwt", maxAge: 8 * 60 * 60 },
   pages: { signIn: "/signin", error: "/signin" },
   callbacks: {
-    signIn({ account, profile }) {
-      return isVerifiedGoogleProfile(account, profile);
-    },
-    jwt({ token, account, profile }) {
-      if (account) {
-        token.verifiedGoogle = isVerifiedGoogleProfile(account, profile);
-        token.email = token.verifiedGoogle
-          ? profile.email.toLowerCase()
-          : undefined;
+    jwt({ token, user }) {
+      if (user) {
+        token.adminId = user.id;
+        token.adminVersion = user.version;
       }
       return token;
     },
-    session({ session, token }) {
-      session.user.isAdmin =
-        token.verifiedGoogle === true && isAdminEmail(token.email);
+    async session({ session, token }) {
+      const account =
+        token.adminId && token.adminVersion
+          ? await activeAdmin(token.adminId, token.adminVersion)
+          : null;
+      session.user = account
+        ? { id: account.id, name: account.username, isAdmin: true }
+        : { isAdmin: false };
       return session;
     },
   },
 });
-
 export async function getSession() {
   return authConfigured() ? auth() : null;
 }

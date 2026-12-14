@@ -1,28 +1,78 @@
 # Paki Gang — Community Clash
 
-A minimal, responsive Valorant tournament website built with Next.js App Router and React.
+A public VALORANT tournament hub with private administrator accounts, teams and player rosters, match scores, and an automatically advancing eight-team bracket.
 
-## Run locally
+## Start locally
 
-Install Node.js 20.9 or later (Node.js 24 LTS recommended), then run:
+Use Node.js 24 LTS. In PowerShell, use `npm.cmd` if the execution policy blocks `npm.ps1`.
 
 ```sh
 npm install
+npm run admin:create
 npm run dev
 ```
 
-Open http://localhost:3000. For production, run `npm run build` followed by `npm start`.
+The admin command asks for a username and a password (12–128 characters, hidden while typing). It creates the session signing key in ignored `.env.local` if needed. Restart an already running app after the first setup. Open http://localhost:3000/signin and log in. Public visitors do not need an account. Google OAuth is not required.
 
-## Features
+## Admin accounts
 
-- Near-black and graphite tournament hub with red accents, compact match rows, and an original CSS event banner.
-- Keyboard-accessible overview, schedule, teams, and rules tabs.
-- Eight placeholder team slots, proposed rules, filterable match listings, and an unconfirmed playoff bracket.
-- Roster draft dialog with five-player validation and local device storage.
-- Responsive phone and desktop layouts and reduced-motion support.
+Run `npm run admin:create` again for each additional admin. Reusing an existing username resets its password and revokes its previous sessions. Run `npm run admin:remove` to revoke an admin; the last admin cannot be removed. These commands run on the server that hosts the data. There is no public admin signup and no default password. All provisioned admins can manage the tournament.
 
-## Customize
+Passwords use salted scrypt hashes. Sessions expire after eight hours. Login attempts are limited per username and globally over a 15-minute window. Each protected page and server mutation checks the current account; removed accounts and previous password versions lose access.
 
-Edit tournament content and example teams in `app/page.js`, styles in `app/globals.css`, and metadata in `app/layout.js`. Google Fonts load when online, with local font fallbacks.
+## Managing the tournament
 
-Before a real event, confirm format, dates, region, rules, and eligibility. Connect registration to a backend before accepting entries: roster drafts currently stay in browser storage and are not submitted. Add the actual Discord invite when available.
+The admin page (`/admin`) is one bracket view with a side panel.
+
+- **Seeding:** drag a team by its ⠿ handle onto any quarterfinal seed to swap them (or click ⠿, then click the target seed; Esc cancels — works with keyboard and touch). Members always move with their team. Moves are a draft until you press **Save seeding**; the bar lists exactly which results the new seeding clears. A quarterfinal keeps its result when it still has the same two teams (sides swapped only); otherwise that quarterfinal and its later rounds reset. Schedules stay with the match. Semifinal and final slots fill from results only and cannot be dragged into.
+- **Teams & members:** click a team (or **+ Add team**) to rename it and add/remove up to five players plus one substitute (Enter adds; pasting several lines adds each). Renaming or member edits keep results; **Remove team** shows which results it clears before confirming. Player names / Riot IDs are public.
+- **Matches:** click a match header to set map wins (steppers or one-click final results), status, and time. BO1 finishes 1–0; the BO3 final 2–0 or 2–1. Completed results advance winners; if a correction changes a winner, the save button names the later results it clears.
+- **Event details:** shown in the side panel whenever no match or team is open.
+- The header shows *All changes live*, *Unsaved changes*, *Saving…*, or *Offline*. With nothing unsaved, changes from other admins load automatically; with a draft open you are offered **Load latest** instead, and stale saves are rejected server-side. Leaving the page with unsaved edits asks first.
+- Public pages poll every two seconds (unchanged polls return an empty 204, and polling pauses in background tabs). Public roster drafts remain local to the visitor's browser.
+
+## Discord registration import
+
+The admin page can read team sign-ups from a Discord channel and draw the bracket at random. Only posts with a ✅ reaction are imported. Posts look like:
+
+```
+Team Name: Ballerinas
+Teammates: @Zap @tamatar khan
+IGN: ZAP#5032 GHO7T#7777
+```
+
+`Teamname :`, `TeamName:` and Riot IDs separated by commas or spaces (with or without the `IGN:` label) are all accepted. The Riot IDs become the team's public member list.
+
+Setup (once):
+
+1. At https://discord.com/developers/applications create an application, open **Bot**, press **Reset Token** and copy the token. On the same page turn on **Message Content Intent**.
+2. Under **OAuth2 → URL Generator** tick `bot`, then **View Channels** and **Read Message History**. Open the generated URL and add the bot to your server. Make sure it can see the registration channel.
+3. In Discord enable *Settings → Advanced → Developer Mode*, right-click the channel and choose **Copy Channel ID**.
+4. Add to `.env.local` on the server (see `.env.example`), then restart the app:
+   ```
+   DISCORD_BOT_TOKEN=your-bot-token
+   DISCORD_CHANNEL_ID=123456789012345678
+   # optional: only these users' ✅ counts (right-click user → Copy User ID)
+   DISCORD_APPROVER_IDS=111111111111111111,222222222222222222
+   ```
+   Without `DISCORD_APPROVER_IDS`, any ✅ counts, including one a team adds to its own post.
+
+Use: **Import from Discord → Fetch registrations**. Untick teams or fix names, then press **Random draw**. The draw appears as a draft on the bracket: drag teams to change who plays whom, **Reshuffle**, or **Cancel**. **Save draw** replaces all eight seeds and clears existing results (match times are kept). The bracket holds eight teams. With fewer, the draw spreads teams so every quarterfinal has one, and empty seeds become **byes**: the lone team advances automatically. Turn byes off with the *Empty seeds are byes* switch while registration is still open. The bot only reads; it never posts and doesn't need to stay online. The token never leaves the server.
+
+## Storage and deployment
+
+This version supports one persistent Node.js deployment (including multiple workers sharing the same local disk). Data lives in ignored `data/`: `admins.json`, `login-attempts.json`, and `event.json`. Writes use cross-process file locks and atomic replacement. Back up this directory privately. Never place it in `public/` or commit it.
+
+Set `TOURNAMENT_DATA_DIR` to a persistent writable volume and `AUTH_URL` to the canonical HTTPS origin on the production server. Keep `AUTH_SECRET` private and persistent. `npm run build` then `npm start` starts production.
+
+Ephemeral/serverless hosting, including ordinary Vercel functions, is not supported by this local file store. Use a shared database before deploying to that environment or to multiple machines. Two-second polling is near-real-time, not a WebSocket feed.
+
+## Verification
+
+```sh
+npm test
+npm run build
+node tests/http-smoke.mjs
+```
+
+The HTTP smoke check starts its own production server on a free port, uses temporary isolated data, and stops it afterwards. It does not change real admin accounts or tournament data.

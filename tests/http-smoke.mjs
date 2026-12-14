@@ -1,0 +1,356 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { provisionAdmin } from "../lib/admin-accounts.mjs";
+const require = createRequire(import.meta.url);
+const {
+  encodeReply,
+} = require("next/dist/compiled/react-server-dom-webpack/client.edge");
+const directory = await mkdtemp(path.join(os.tmpdir(), "pg-http-test-"));
+process.env.TOURNAMENT_DATA_DIR = directory;
+const password = randomBytes(24).toString("hex");
+await provisionAdmin("smoke-admin", password);
+const reservation = createServer();
+await new Promise((resolve) => reservation.listen(0, "127.0.0.1", resolve));
+const port = reservation.address().port;
+await new Promise((resolve) => reservation.close(resolve));
+const origin = `http://localhost:${port}`;
+const server = spawn(
+  process.execPath,
+  ["node_modules/next/dist/bin/next", "start", "-p", String(port)],
+  {
+    env: {
+      ...process.env,
+      AUTH_SECRET: randomBytes(32).toString("base64"),
+      AUTH_URL: origin,
+      // Never contact real Discord from tests, even if .env.local has a token.
+      DISCORD_BOT_TOKEN: "smoke-test",
+      DISCORD_CHANNEL_ID: "not-a-channel",
+      NODE_ENV: "production",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  },
+);
+const cookies = new Map();
+async function request(url, options = {}, signedIn = true) {
+  const headers = new Headers(options.headers);
+  if (signedIn && cookies.size)
+    headers.set(
+      "Cookie",
+      [...cookies].map(([key, value]) => `${key}=${value}`).join("; "),
+    );
+  const response = await fetch(origin + url, {
+    ...options,
+    headers,
+    redirect: "manual",
+  });
+  if (signedIn)
+    for (const cookie of response.headers.getSetCookie()) {
+      const pair = cookie.split(";")[0],
+        separator = pair.indexOf("=");
+      cookies.set(pair.slice(0, separator), pair.slice(separator + 1));
+    }
+  return response;
+}
+const manifest = JSON.parse(
+  await readFile(".next/server/server-reference-manifest.json", "utf8"),
+);
+const actionId = Object.entries(manifest.node).find(
+  ([, action]) => action.exportedName === "saveEvent",
+)[0];
+const discordActionId = Object.entries(manifest.node).find(
+  ([, action]) => action.exportedName === "fetchDiscordTeams",
+)[0];
+async function fetchDiscord(signedIn = true) {
+  return (
+    await request(
+      "/admin",
+      {
+        method: "POST",
+        headers: { "Next-Action": discordActionId, Origin: origin },
+        body: await encodeReply([]),
+      },
+      signedIn,
+    )
+  ).text();
+}
+async function save(fields, signedIn = true) {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields))
+    form.set(key, String(value));
+  return request(
+    "/admin",
+    {
+      method: "POST",
+      headers: { "Next-Action": actionId, Origin: origin },
+      body: await encodeReply([null, form]),
+    },
+    signedIn,
+  );
+}
+async function event() {
+  return (await request("/api/tournament", {}, false)).json();
+}
+try {
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(
+      () => reject(new Error("Test server did not start.")),
+      30000,
+    );
+    server.stdout.on("data", (chunk) => {
+      if (chunk.toString().includes("Ready")) {
+        clearTimeout(timeout);
+        resolve();
+      }
+    });
+    server.once("exit", (code) => {
+      clearTimeout(timeout);
+      reject(new Error(`Test server exited: ${code}`));
+    });
+  });
+  assert.equal((await request("/", {}, false)).status, 200);
+  const anonymous = await request("/admin", {}, false);
+  assert.ok([303, 307].includes(anonymous.status));
+  assert.ok(anonymous.headers.get("location").includes("/signin"));
+  assert.equal(
+    (await request("/api/tournament", { method: "POST" }, false)).status,
+    405,
+  );
+  assert.match(
+    await (await save({ kind: "details", revision: 0 }, false)).text(),
+    /Admin access required/,
+  );
+  assert.match(
+    await (
+      await save({ kind: "seed", revision: 0, order: "1,0,2,3,4,5,6,7" }, false)
+    ).text(),
+    /Admin access required/,
+  );
+  assert.equal((await event()).revision, 0);
+  assert.equal(
+    (await request("/api/tournament?since=0", {}, false)).status,
+    204,
+    "unchanged polls skip the payload",
+  );
+  const csrf = await (await request("/api/auth/csrf")).json();
+  const signedIn = await request("/api/auth/callback/credentials", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Auth-Return-Redirect": "1",
+      Origin: origin,
+    },
+    body: new URLSearchParams({
+      csrfToken: csrf.csrfToken,
+      username: "smoke-admin",
+      password,
+      callbackUrl: origin + "/admin",
+    }),
+  });
+  assert.equal(signedIn.status, 200);
+  assert.equal(
+    (await (await request("/api/auth/session")).json()).user.isAdmin,
+    true,
+  );
+  assert.equal((await request("/admin")).status, 200);
+  for (let index = 0; index < 8; index++) {
+    const team = {
+      kind: "team",
+      revision: index,
+      slot: index,
+      name: `Smoke team ${index + 1}`,
+      roster: `Player${index}#TEST
+Sub${index}#TEST`,
+    };
+    assert.match(await (await save(team)).text(), /Changes published/);
+    if (index === 0)
+      assert.match(
+        await (await save(team)).text(),
+        /Another admin saved first/,
+      );
+  }
+  assert.match(
+    await (await save({ kind: "team", revision: 8, slot: 0 })).text(),
+    /Missing team name/,
+  );
+  let current = await event();
+  assert.equal(current.revision, 8);
+  assert.deepEqual(current.rosters[0], ["Player0#TEST", "Sub0#TEST"]);
+  for (const bad of ["0,0,1,2,3,4,5,6", "0,1,2,3,4,5,6", "x"])
+    assert.match(
+      await (await save({ kind: "seed", revision: 8, order: bad })).text(),
+      /Invalid seeding/,
+    );
+  assert.equal((await event()).revision, 8, "rejected seeding is not stored");
+  for (const [index, id] of [
+    "QF1",
+    "QF2",
+    "QF3",
+    "QF4",
+    "SF1",
+    "SF2",
+    "GF",
+  ].entries()) {
+    const result = await save({
+      kind: "match",
+      revision: index + 8,
+      matchId: id,
+      status: "completed",
+      score0: id === "GF" ? 2 : 1,
+      score1: 0,
+      scheduled: "19:00 CET",
+    });
+    assert.match(await result.text(), /Changes published/);
+  }
+  assert.equal((await event()).matches.GF.status, "completed");
+  assert.match(
+    await (await request("/", {}, false)).text(),
+    /TOURNAMENT WINNER/,
+  );
+  // Swapping sides within QF4 keeps the whole bracket.
+  assert.match(
+    await (
+      await save({ kind: "seed", revision: 15, order: "0,1,2,3,4,5,7,6" })
+    ).text(),
+    /Changes published/,
+  );
+  current = await event();
+  assert.equal(current.teams[6], "Smoke team 8");
+  assert.deepEqual(current.rosters[6], ["Player7#TEST", "Sub7#TEST"]);
+  assert.equal(current.matches.GF.status, "completed");
+  // Moving seed 2 into QF2 clears QF1, QF2, SF1 and the final only.
+  await save({ kind: "seed", revision: 16, order: "0,2,1,3,4,5,6,7" });
+  current = await event();
+  assert.equal(current.teams[1], "Smoke team 3");
+  assert.deepEqual(current.rosters[1], ["Player2#TEST", "Sub2#TEST"]);
+  for (const id of ["QF1", "QF2", "SF1", "GF"])
+    assert.equal(current.matches[id].status, "pending", id);
+  for (const id of ["QF3", "QF4", "SF2"])
+    assert.equal(current.matches[id].status, "completed", id);
+  assert.equal(current.matches.QF1.scheduled, "19:00 CET");
+  assert.match(
+    await (
+      await save({
+        kind: "match",
+        revision: 17,
+        matchId: "SF1",
+        status: "completed",
+        score0: 1,
+        score1: 0,
+        scheduled: "",
+      })
+    ).text(),
+    /Both teams must be confirmed/,
+    "later rounds cannot be filled without results",
+  );
+  const result = (matchId, revision, score0 = 1, score1 = 0) =>
+    save({
+      kind: "match",
+      revision,
+      matchId,
+      status: "completed",
+      score0,
+      score1,
+      scheduled: "",
+    });
+  await result("QF1", 17);
+  await result("QF2", 18);
+  await result("SF1", 19);
+  assert.equal((await event()).matches.SF1.status, "completed");
+  await result("QF1", 20, 0, 1); // winner correction
+  const adminHtml = await (await request("/admin")).text();
+  assert.match(adminHtml, /Smoke team 3/);
+  assert.match(adminHtml, /Quarterfinals/);
+  const corrected = await event();
+  assert.equal(corrected.revision, 21);
+  assert.equal(corrected.matches.SF1.status, "pending");
+  assert.equal(corrected.matches.GF.status, "pending");
+  assert.equal(corrected.matches.SF2.status, "completed");
+  // Discord import: action is admin-only and reports configuration problems.
+  assert.match(await fetchDiscord(false), /Admin access required/);
+  assert.match(await fetchDiscord(), /numeric channel ID/);
+  const drawn = Array.from({ length: 8 }, (_, i) =>
+    [0, 4, 2, 6, 1].includes(i)
+      ? { name: `Discord ${i}`, roster: [`D${i}#EUW`] }
+      : { name: "", roster: [] },
+  );
+  for (const bad of ["not json", "[]", JSON.stringify([{ name: 1 }])])
+    assert.match(
+      await (await save({ kind: "import", revision: 21, seeds: bad })).text(),
+      /Invalid draw|exactly eight/,
+    );
+  assert.match(
+    await (
+      await save({ kind: "import", revision: 21, seeds: JSON.stringify(drawn) })
+    ).text(),
+    /Changes published/,
+  );
+  let imported = await event();
+  assert.equal(imported.byes, true);
+  assert.deepEqual(imported.rosters[4], ["D4#EUW"]);
+  assert.ok(
+    Object.values(imported.matches).every((m) => m.status === "pending"),
+  );
+  assert.match(
+    await (
+      await save({
+        kind: "match",
+        revision: 22,
+        matchId: "QF2",
+        status: "completed",
+        score0: 1,
+        score1: 0,
+        scheduled: "",
+      })
+    ).text(),
+    /bye/,
+  );
+  await save({
+    kind: "match",
+    revision: 22,
+    matchId: "SF2",
+    status: "completed",
+    score0: 1,
+    score1: 0,
+    scheduled: "",
+  });
+  assert.equal(
+    (await event()).matches.SF2.status,
+    "completed",
+    "bye winners can play",
+  );
+  await save({ kind: "byes", revision: 23, byes: "off" });
+  imported = await event();
+  assert.equal(imported.byes, false);
+  assert.equal(
+    imported.matches.SF2.status,
+    "pending",
+    "byes off clears bye-fed results",
+  );
+  assert.match(await (await request("/", {}, false)).text(), /Discord 0/);
+  await provisionAdmin("smoke-admin", randomBytes(24).toString("hex"));
+  assert.equal(
+    (await (await request("/api/auth/session")).json()).user.isAdmin,
+    false,
+  );
+  assert.match(
+    await (await save({ kind: "details", revision: 24 })).text(),
+    /Admin access required/,
+  );
+  console.log(
+    "HTTP checks passed: public access, protected writes, credential login, admin page, live data, unchanged-poll 204, per-team saves, stale-save rejection, seeding validation, roster-preserving reseeds with targeted result clearing, winner advancement, corrections, Discord import auth/config, draws with byes, and session revocation.",
+  );
+} finally {
+  const stopped = new Promise((resolve) => server.once("exit", resolve));
+  if (server.exitCode === null) {
+    server.kill();
+    await stopped;
+  }
+  await rm(directory, { recursive: true, force: true });
+}

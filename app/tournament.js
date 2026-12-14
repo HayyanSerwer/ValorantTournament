@@ -5,32 +5,10 @@ import Link from "next/link";
 import { logout } from "./auth-actions";
 const TeamContext = createContext([]);
 import RegistrationDialog from "./registration-dialog";
+import useLiveEvent from "./use-live-event";
+import { resolveBracket } from "../lib/bracket.mjs";
 
 const tabs = ["Overview", "Matches", "Bracket", "Teams", "Rules"];
-const fixtures = [
-  { id: "QF1", stage: "Quarterfinals", slots: [1, 2], format: "BO1" },
-  { id: "QF2", stage: "Quarterfinals", slots: [3, 4], format: "BO1" },
-  { id: "QF3", stage: "Quarterfinals", slots: [5, 6], format: "BO1" },
-  { id: "QF4", stage: "Quarterfinals", slots: [7, 8], format: "BO1" },
-  {
-    id: "SF1",
-    stage: "Semifinals",
-    slots: ["QF1 winner", "QF2 winner"],
-    format: "BO1",
-  },
-  {
-    id: "SF2",
-    stage: "Semifinals",
-    slots: ["QF3 winner", "QF4 winner"],
-    format: "BO1",
-  },
-  {
-    id: "GF",
-    stage: "Grand final",
-    slots: ["SF1 winner", "SF2 winner"],
-    format: "BO3",
-  },
-];
 const rules = [
   [
     "Roster & eligibility",
@@ -54,6 +32,13 @@ const rules = [
   ],
 ];
 function Team({ slot, compact = false }) {
+  if (slot === null)
+    return (
+      <span className={`team ${compact ? "compact" : ""}`}>
+        <span className="team-emblem">–</span>
+        <span>BYE</span>
+      </span>
+    );
   const numbered = typeof slot === "number";
   const teams = useContext(TeamContext);
   const teamName = numbered ? teams[slot - 1] : null;
@@ -78,7 +63,7 @@ function Team({ slot, compact = false }) {
     </span>
   );
 }
-function Bracket() {
+function Bracket({ fixtures }) {
   return (
     <div className="bracket-scroll">
       <div className="bracket">
@@ -95,12 +80,27 @@ function Bracket() {
                   <div className="bracket-match" key={match.id}>
                     <div className="bracket-match-label">
                       {match.id}
-                      <span>Unscheduled</span>
+                      <span>
+                        {match.bye
+                          ? "Bye"
+                          : match.empty
+                            ? "—"
+                            : match.status === "pending"
+                              ? "Upcoming"
+                              : match.status}
+                      </span>
                     </div>
-                    {match.slots.map((slot) => (
-                      <div className="bracket-team" key={slot}>
+                    {match.slots.map((slot, scoreIndex) => (
+                      <div
+                        className={`bracket-team ${slot !== null && match.winner === slot ? "winner" : ""}`}
+                        key={scoreIndex}
+                      >
                         <Team slot={slot} compact />
-                        <span>—</span>
+                        <span>
+                          {match.status === "pending"
+                            ? "—"
+                            : match.scores[scoreIndex]}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -112,7 +112,10 @@ function Bracket() {
     </div>
   );
 }
-export default function Home({ event, signedIn, isAdmin }) {
+export default function Home({ event: initialEvent, signedIn, isAdmin }) {
+  const { event, connected } = useLiveEvent(initialEvent);
+  const fixtures = resolveBracket(event);
+  const champion = fixtures.find((match) => match.id === "GF").winner;
   const [activeTab, setActiveTab] = useState("Overview");
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const [matchFilter, setMatchFilter] = useState("Upcoming");
@@ -141,7 +144,11 @@ export default function Home({ event, signedIn, isAdmin }) {
   }
   const visibleMatches = fixtures.filter(
     (match) =>
-      (activeTab !== "Overview" || match.stage === "Quarterfinals") &&
+      !match.bye &&
+      !match.empty &&
+      (matchFilter === "Results"
+        ? match.status === "completed"
+        : match.status !== "completed") &&
       (activeTab === "Overview" ||
         stage === "All stages" ||
         match.stage === stage),
@@ -159,7 +166,7 @@ export default function Home({ event, signedIn, isAdmin }) {
               <button>Sign out</button>
             </form>
           ) : (
-            <Link href="/signin">Sign in</Link>
+            <Link href="/signin">Admin sign in</Link>
           )}
         </div>
       </div>
@@ -222,7 +229,12 @@ export default function Home({ event, signedIn, isAdmin }) {
             <p>Paki Gang / VALORANT / 5v5</p>
             <div className="hero-bottom">
               <span className="status">
-                <i /> ANNOUNCEMENT PENDING
+                <i />{" "}
+                {champion
+                  ? "COMPLETED"
+                  : fixtures.some((match) => match.status === "live")
+                    ? "MATCH IN PROGRESS"
+                    : "COMMUNITY EVENT"}
               </span>
               <span className="hero-date">{event.dates}</span>
             </div>
@@ -277,8 +289,15 @@ export default function Home({ event, signedIn, isAdmin }) {
               {tab === "Teams" && <span>8</span>}
             </button>
           ))}
-          <span className="preview-label">PREVIEW EVENT</span>
+          <span className="preview-label" role="status">
+            {connected ? "AUTO-UPDATING · 2s" : "OFFLINE · RETRYING"}
+          </span>
         </div>
+        {champion && (
+          <div className="champion-banner">
+            TOURNAMENT WINNER <strong>{event.teams[champion - 1]}</strong>
+          </div>
+        )}
         <div className="content-layout">
           <aside className="left-sidebar">
             <div className="sidebar-title">TOURNAMENT</div>
@@ -313,16 +332,46 @@ export default function Home({ event, signedIn, isAdmin }) {
               <div className="sidebar-title">EVENT STATUS</div>
               <ol className="event-progress">
                 <li className="current">
-                  Announcement<span>Details being finalized</span>
+                  Teams
+                  <span>
+                    {event.teams.filter(Boolean).length} / 8 confirmed
+                  </span>
                 </li>
                 <li>
-                  Team registration<span>Not open yet</span>
+                  Quarterfinals
+                  <span>
+                    {
+                      fixtures.filter(
+                        (match) =>
+                          match.stage === "Quarterfinals" &&
+                          match.status === "completed",
+                      ).length
+                    }{" "}
+                    / 4 complete
+                  </span>
                 </li>
                 <li>
-                  Playoffs<span>Schedule pending</span>
+                  Semifinals
+                  <span>
+                    {
+                      fixtures.filter(
+                        (match) =>
+                          match.stage === "Semifinals" &&
+                          match.status === "completed",
+                      ).length
+                    }{" "}
+                    / 2 complete
+                  </span>
                 </li>
                 <li>
-                  Grand final<span>Schedule pending</span>
+                  Grand final
+                  <span>
+                    {champion
+                      ? "Completed"
+                      : fixtures.at(-1).status === "live"
+                        ? "Live"
+                        : "Pending"}
+                  </span>
                 </li>
               </ol>
             </div>
@@ -340,15 +389,13 @@ export default function Home({ event, signedIn, isAdmin }) {
             tabIndex={0}
           >
             {(activeTab === "Overview" || activeTab === "Matches") && (
-              <TeamContext.Provider value={event.teams}>
+              <>
                 <div className="section-title">
                   <h2>
                     {activeTab === "Overview" ? "Match schedule" : "Matches"}
                   </h2>
                   <span>
-                    {activeTab === "Overview"
-                      ? "PLAYOFFS"
-                      : "7 PLANNED MATCHES"}
+                    {activeTab === "Overview" ? "PLAYOFFS" : "7 MATCHES"}
                   </span>
                 </div>
                 <div className="match-toolbar">
@@ -378,18 +425,20 @@ export default function Home({ event, signedIn, isAdmin }) {
                     <span className="toolbar-note">Times pending</span>
                   )}
                 </div>
-                {matchFilter === "Results" ? (
+                {visibleMatches.length === 0 ? (
                   <div className="empty-state">
                     <span>—</span>
-                    <h3>No results yet</h3>
-                    <p>
-                      Completed matches will appear here once the event begins.
-                    </p>
+                    <h3>
+                      {matchFilter === "Results"
+                        ? "No results yet"
+                        : "No upcoming matches"}
+                    </h3>
+                    <p>Match updates appear here as admins publish results.</p>
                   </div>
                 ) : (
-                  <TeamContext.Provider value={event.teams}>
+                  <>
                     <div className="schedule-heading">
-                      <span>DATE TO BE ANNOUNCED</span>
+                      <span>{event.dates.toUpperCase()}</span>
                       <span>{visibleMatches.length} MATCHES</span>
                     </div>
                     <div className="match-list">
@@ -406,20 +455,33 @@ export default function Home({ event, signedIn, isAdmin }) {
                             }
                           >
                             <span className="match-time">
-                              TBA<small>{match.format}</small>
+                              {match.scheduled || "TBA"}
+                              <small>{match.format}</small>
                             </span>
                             <span className="match-teams">
                               <Team slot={match.slots[0]} compact />
                               <Team slot={match.slots[1]} compact />
                             </span>
                             <span className="match-scores">
-                              —<br />—
+                              {match.status === "pending"
+                                ? "—"
+                                : match.scores[0]}
+                              <br />
+                              {match.status === "pending"
+                                ? "—"
+                                : match.scores[1]}
                             </span>
                             <span className="match-stage">
                               {match.stage}
                               <small>{event.title}</small>
                             </span>
-                            <span className="match-state">UPCOMING</span>
+                            <span
+                              className={`match-state status-${match.status}`}
+                            >
+                              {match.status === "pending"
+                                ? "UPCOMING"
+                                : match.status.toUpperCase()}
+                            </span>
                             <span className="expand-icon">
                               {expandedMatch === match.id ? "−" : "+"}
                             </span>
@@ -436,9 +498,11 @@ export default function Home({ event, signedIn, isAdmin }) {
                                   : "Best of one"}
                               </strong>
                               <p>
-                                Time, map picks, and server will be published
-                                after the teams are confirmed. These are
-                                placeholder bracket slots, not seeded teams.
+                                Server: {event.server}. Schedule:{" "}
+                                {match.scheduled || "To be announced"}.{" "}
+                                {match.winner
+                                  ? `Winner: ${event.teams[match.winner - 1]}.`
+                                  : "Winner advances when the result is completed."}
                               </p>
                             </div>
                           )}
@@ -456,7 +520,7 @@ export default function Home({ event, signedIn, isAdmin }) {
                         View all matches <span>→</span>
                       </button>
                     )}
-                  </TeamContext.Provider>
+                  </>
                 )}
                 {activeTab === "Overview" && (
                   <div className="overview-about">
@@ -487,28 +551,28 @@ export default function Home({ event, signedIn, isAdmin }) {
                       </div>
                     </div>
                     <p className="content-note">
-                      Proposed format. Dates, server region, and final rules are
-                      awaiting organizer confirmation.
+                      Follow the bracket for live scores and confirmed match
+                      results.
                     </p>
                   </div>
                 )}
-              </TeamContext.Provider>
+              </>
             )}
             {activeTab === "Bracket" && (
-              <TeamContext.Provider value={event.teams}>
+              <>
                 <div className="section-title">
                   <h2>Playoff bracket</h2>
                   <span>SINGLE ELIMINATION</span>
                 </div>
                 <div className="panel-notice">
-                  Proposed bracket · Team slots are placeholders. Seeding is not
-                  confirmed.
+                  Winners advance automatically when admins publish completed
+                  results.
                 </div>
-                <Bracket />
-              </TeamContext.Provider>
+                <Bracket fixtures={fixtures} />
+              </>
             )}
             {activeTab === "Teams" && (
-              <TeamContext.Provider value={event.teams}>
+              <>
                 <div className="section-title">
                   <h2>Participating teams</h2>
                   <span>
@@ -522,16 +586,26 @@ export default function Home({ event, signedIn, isAdmin }) {
                   {Array.from({ length: 8 }, (_, index) => (
                     <div className="team-card" key={index}>
                       <Team slot={index + 1} />
+                      <ul className="public-roster">
+                        {event.rosters[index].map((player, playerIndex) => (
+                          <li key={player}>
+                            {player}
+                            <small>
+                              {playerIndex === 5 ? "SUB" : "PLAYER"}
+                            </small>
+                          </li>
+                        ))}
+                      </ul>
                       <span className="slot-label">
                         {event.teams[index] ? "CONFIRMED" : "OPEN SLOT"}
                       </span>
                     </div>
                   ))}
                 </div>
-              </TeamContext.Provider>
+              </>
             )}
             {activeTab === "Rules" && (
-              <TeamContext.Provider value={event.teams}>
+              <>
                 <div className="section-title">
                   <h2>Tournament rules</h2>
                   <span>DRAFT</span>
@@ -551,7 +625,7 @@ export default function Home({ event, signedIn, isAdmin }) {
                     </details>
                   ))}
                 </div>
-              </TeamContext.Provider>
+              </>
             )}
           </section>
           <aside className="right-sidebar">
