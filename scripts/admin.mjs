@@ -3,6 +3,7 @@ import { stdin, stdout } from "node:process";
 import { appendFile, readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import env from "@next/env";
+import { storageBackend } from "../lib/json-store.mjs";
 import {
   provisionAdmin,
   removeAdmin,
@@ -53,6 +54,11 @@ try {
     process.argv.includes("--remove")
       ? "Remove an admin account (existing sessions are revoked)."
       : "Create an admin, or reset an existing admin password.",
+  );
+  console.log(
+    storageBackend() === "redis"
+      ? "Storage: Redis (shared with your deployed site)."
+      : "Storage: local files in data/ (only this machine). Add the Redis variables to .env.local to manage the deployed site.",
   );
   const username = normalizeUsername(await input.question("Admin username: "));
   input.close();

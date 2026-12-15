@@ -31,6 +31,11 @@ const server = spawn(
       // Never contact real Discord from tests, even if .env.local has a token.
       DISCORD_BOT_TOKEN: "smoke-test",
       DISCORD_CHANNEL_ID: "not-a-channel",
+      // Use the temporary file store, never a real Redis database.
+      KV_REST_API_URL: "",
+      KV_REST_API_TOKEN: "",
+      UPSTASH_REDIS_REST_URL: "",
+      UPSTASH_REDIS_REST_TOKEN: "",
       NODE_ENV: "production",
     },
     stdio: ["ignore", "pipe", "pipe"],

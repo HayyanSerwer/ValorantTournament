@@ -65,7 +65,13 @@ This version supports one persistent Node.js deployment (including multiple work
 
 Set `TOURNAMENT_DATA_DIR` to a persistent writable volume and `AUTH_URL` to the canonical HTTPS origin on the production server. Keep `AUTH_SECRET` private and persistent. `npm run build` then `npm start` starts production.
 
-Ephemeral/serverless hosting, including ordinary Vercel functions, is not supported by this local file store. Use a shared database before deploying to that environment or to multiple machines. Two-second polling is near-real-time, not a WebSocket feed.
+### Vercel / serverless (Redis)
+
+Serverless hosts have no persistent disk, so the app stores data in Upstash Redis whenever `KV_REST_API_URL` and `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`) are set. Saves use an atomic compare-and-set, so concurrent admins cannot overwrite each other.
+
+1. In Vercel: **Storage → Upstash for Redis → Create / Connect** to the project (this sets the variables).
+2. Set `AUTH_SECRET` (and the Discord variables) under **Settings → Environment Variables**, then redeploy.
+3. Locally, put the same two Redis variables in `.env.local` and run `npm run admin:create`. It prints `Storage: Redis` and the admin works on the live site immediately. Two-second polling is near-real-time, not a WebSocket feed.
 
 ## Verification
 
