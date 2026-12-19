@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { defaultEvent, validateEvent } from "../lib/event-schema.mjs";
-import { resolveBracket, updateMatch } from "../lib/bracket.mjs";
+import {
+  fixturesFor,
+  resolveBracket,
+  sizeFor,
+  updateMatch,
+} from "../lib/bracket.mjs";
 import {
   clearedResults,
   identityOrder,
@@ -9,6 +14,7 @@ import {
   randomDraw,
   replaceTeams,
   reseed,
+  resizeBracket,
   saveTeam,
   setByes,
 } from "../lib/admin-ops.mjs";
@@ -33,7 +39,7 @@ function played() {
   return finish(event, "GF", [2, 1]);
 }
 const swapOrder = (a, b) => {
-  const order = identityOrder();
+  const order = identityOrder(8);
   [order[a], order[b]] = [order[b], order[a]];
   return order;
 };
@@ -91,7 +97,7 @@ test("moving a team into an empty seed relocates it with members", () => {
 });
 
 test("seeding input is strictly validated", () => {
-  assert.deepEqual(parseOrder("1,0,2,3,4,5,6,7"), swapOrder(0, 1));
+  assert.deepEqual(parseOrder("1,0,2,3,4,5,6,7", 8), swapOrder(0, 1));
   for (const bad of [
     "",
     "0,1,2",
@@ -101,7 +107,7 @@ test("seeding input is strictly validated", () => {
     "a,1,2,3,4,5,6,7",
     null,
   ])
-    assert.throws(() => parseOrder(bad), /Invalid seeding/);
+    assert.throws(() => parseOrder(bad, 8), /Invalid seeding/);
   assert.throws(() => reseed(populated(), [0, 1, 2]), /Invalid seeding/);
 });
 
@@ -156,9 +162,67 @@ test("random draw spreads teams so every quarterfinal has an entrant", () => {
     });
   }
   assert.throws(
-    () => randomDraw(Array(9).fill({ name: "x", roster: [] })),
-    /eight/,
+    () => randomDraw(Array(65).fill({ name: "x", roster: [] })),
+    /at most 64/,
   );
+});
+
+test("brackets of any size keep 8-seed IDs and name earlier rounds", () => {
+  assert.deepEqual(
+    fixturesFor(8).map((f) => f.id),
+    ["QF1", "QF2", "QF3", "QF4", "SF1", "SF2", "GF"],
+  );
+  const sixteen = fixturesFor(16);
+  assert.equal(sixteen.length, 15);
+  assert.deepEqual(sixteen[0], {
+    id: "R16-1",
+    stage: "Round of 16",
+    round: 0,
+    sources: [1, 2],
+    format: "BO1",
+  });
+  assert.deepEqual(sixteen.find((f) => f.id === "QF1").sources, ["R16-1", "R16-2"]);
+  assert.equal(fixturesFor(4)[0].id, "SF1");
+  assert.deepEqual([1, 4, 5, 9, 16, 17, 64].map(sizeFor), [4, 4, 8, 16, 16, 32, 64]);
+  assert.throws(() => fixturesFor(12), /Invalid bracket size/);
+});
+
+test("a twelve-team draw makes a 16-seed bracket that plays to a champion", () => {
+  const entries = Array.from({ length: 12 }, (_, i) => ({
+    name: `T${i}`,
+    roster: [`t${i}a#TAG`, `t${i}b#TAG`],
+  }));
+  let event = validateEvent(
+    replaceTeams(populated(), randomDraw(entries, () => 0.3)),
+  );
+  assert.equal(event.teams.length, 16);
+  assert.equal(event.teams.filter(Boolean).length, 12);
+  assert.equal(event.byes, true);
+  let matches = resolveBracket(event);
+  const firstRound = matches.filter((m) => m.round === 0);
+  assert.ok(firstRound.every((m) => !m.empty), "every first-round match has a team");
+  assert.equal(firstRound.filter((m) => m.bye).length, 4);
+  for (const match of matches) {
+    const current = resolveBracket(event).find((m) => m.id === match.id);
+    if (current.bye) continue;
+    event = finish(event, match.id, match.id === "GF" ? [2, 0] : [1, 0]);
+  }
+  assert.ok(resolveBracket(event).at(-1).winner);
+});
+
+test("resizing keeps seeds, clears results, and refuses to drop teams", () => {
+  const event = played();
+  const grown = validateEvent(resizeBracket(event, 16));
+  assert.equal(grown.teams.length, 16);
+  assert.deepEqual(grown.teams.slice(0, 8), event.teams);
+  assert.deepEqual(grown.rosters[3], event.rosters[3]);
+  assert.ok(Object.values(grown.matches).every((m) => m.status === "pending"));
+  assert.equal(clearedResults(event, grown).length, 7);
+  const shrunk = validateEvent(resizeBracket(saveTeam(grown, 0, "Solo", []), 8));
+  assert.equal(shrunk.teams.length, 8);
+  assert.throws(() => resizeBracket(event, 4), /Team 5.*seeds above 4/);
+  assert.throws(() => resizeBracket(event, 12), /Invalid bracket size/);
+  assert.throws(() => validateEvent({ ...event, teams: Array(12).fill("") }), /power of two/);
 });
 
 test("a five-team draw uses byes that advance automatically", () => {

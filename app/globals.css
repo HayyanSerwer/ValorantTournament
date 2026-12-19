@@ -980,11 +980,6 @@ code {
   border: 1px solid var(--line);
   border-top: 3px solid var(--red);
 }
-.team-card.open {
-  background: transparent;
-  border-style: dashed;
-  border-top: 1px dashed var(--line-strong);
-}
 .public-roster {
   list-style: none;
   margin: 14px 0 0;
@@ -1023,7 +1018,7 @@ code {
 .format-strip {
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(var(--n, 3), 1fr);
   margin: 16px 0 0;
   padding: 0;
   border: 1px solid var(--line);
@@ -1063,6 +1058,23 @@ code {
   font-size: 17px;
 }
 
+.rules-note {
+  margin-top: 16px;
+  padding: 14px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--pk-bright);
+}
+.rules-note h3 {
+  font-family: var(--display);
+  font-size: 15px;
+  text-transform: uppercase;
+}
+.rules-note p {
+  margin: 2px 0 0;
+  font-size: 15px;
+  color: var(--muted);
+}
 .empty-state {
   padding: 40px 20px;
   text-align: center;
@@ -1094,12 +1106,13 @@ code {
   padding-bottom: 8px;
 }
 .bracket {
-  --h: 460px;
+  /* --rounds and --first (first-round match count) come from the markup */
+  --h: max(240px, calc(var(--first) * 115px));
   --gap: 44px;
   display: grid;
-  grid-template-columns: repeat(3, minmax(190px, 1fr));
+  grid-template-columns: repeat(var(--rounds), minmax(190px, 1fr));
   gap: var(--gap);
-  min-width: 660px;
+  min-width: calc(var(--rounds) * 220px);
 }
 .round-heading {
   display: flex;
@@ -1134,38 +1147,30 @@ code {
 .bracket-match.is-live {
   border-color: var(--red);
 }
-.round-2 .bracket-match {
+.bracket-round.last .bracket-match {
   border-top: 3px solid var(--red);
 }
-/* Connectors: each pair joins with an elbow into the next round. */
-.round-0 .bracket-match::after,
-.round-1 .bracket-match::after {
+/* Connectors: each pair joins with an elbow into the next round. With --n
+   matches spread evenly over --h, partners sit --h / --n apart. */
+.bracket-round:not(.last) .bracket-match::after {
   content: "";
   position: absolute;
   left: 100%;
   width: calc(var(--gap) / 2 + 1px);
+  height: calc(var(--h) / var(--n) / 2);
   border: 0 solid var(--line-strong);
   border-right-width: 1px;
   pointer-events: none;
 }
-.round-0 .bracket-match::after {
-  height: calc(var(--h) / 8);
-}
-.round-1 .bracket-match::after {
-  height: calc(var(--h) / 4);
-}
-.round-0 .bracket-match:nth-child(odd)::after,
-.round-1 .bracket-match:nth-child(odd)::after {
+.bracket-round:not(.last) .bracket-match:nth-child(odd)::after {
   top: 50%;
   border-top-width: 1px;
 }
-.round-0 .bracket-match:nth-child(even)::after,
-.round-1 .bracket-match:nth-child(even)::after {
+.bracket-round:not(.last) .bracket-match:nth-child(even)::after {
   bottom: 50%;
   border-bottom-width: 1px;
 }
-.round-1 .bracket-match::before,
-.round-2 .bracket-match::before {
+.bracket-round:not(.first) .bracket-match::before {
   content: "";
   position: absolute;
   right: 100%;

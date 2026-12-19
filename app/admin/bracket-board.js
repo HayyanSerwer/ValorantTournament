@@ -1,15 +1,18 @@
 "use client";
 import { useEffect, useState } from "react";
-import { resolveBracket } from "../../lib/bracket.mjs";
+import {
+  MAX_SIZE,
+  MIN_SIZE,
+  resolveBracket,
+  stagesFor,
+} from "../../lib/bracket.mjs";
+import { PLAYERS } from "../../lib/format.mjs";
 import { matchName, statusLabel } from "./panels";
 import styles from "./admin.module.css";
 
 const cx = (...names) => names.filter(Boolean).join(" ");
-const rounds = [
-  ["Quarterfinals", "Quarterfinals"],
-  ["Semifinals", "Semifinals"],
-  ["Grand final", "Final"],
-];
+const sizes = [];
+for (let n = MIN_SIZE; n <= MAX_SIZE; n *= 2) sizes.push(n);
 
 function Status({ match }) {
   if (match.bye || match.empty)
@@ -28,6 +31,7 @@ export default function BracketBoard({
   disabled,
   byes,
   onToggleByes,
+  onResize,
   onImport,
   onSwap,
   onBeginMove,
@@ -42,6 +46,7 @@ export default function BracketBoard({
   const [announce, setAnnounce] = useState("");
   const moving = picked !== null || dragFrom !== null;
   const filled = event.teams.filter(Boolean).length;
+  const rounds = stagesFor(event.teams.length);
 
   useEffect(() => {
     if (picked === null) return;
@@ -167,9 +172,9 @@ export default function BracketBoard({
           {name ? (
             <>
               <span className={styles.teamText}>{name}</span>
-              <small className={roster.length < 5 ? styles.short : ""}>
-                {Math.min(roster.length, 5)}/5
-                {roster.length > 5 ? " +sub" : ""}
+              <small className={roster.length < PLAYERS ? styles.short : ""}>
+                {Math.min(roster.length, PLAYERS)}/{PLAYERS}
+                {roster.length > PLAYERS ? " +sub" : ""}
               </small>
             </>
           ) : (
@@ -225,7 +230,7 @@ export default function BracketBoard({
         <Status match={match} />
       </>
     );
-    if (match.stage === "Quarterfinals")
+    if (match.round === 0)
       return (
         <article
           key={match.id}
@@ -270,11 +275,27 @@ export default function BracketBoard({
     <div className={styles.board}>
       <div className={styles.toolbar}>
         <p className={styles.hint}>
-          <span>{filled}/8 teams</span>
+          <span>
+            {filled} team{filled === 1 ? "" : "s"}
+          </span>
           {moving
-            ? "Drop on a quarterfinal seed to swap · Esc cancels"
+            ? "Drop on a first-round seed to swap · Esc cancels"
             : "Drag ⠿ to swap · click a team to edit · click a match header to score"}
         </p>
+        <label className={styles.sizePicker}>
+          Seeds
+          <select
+            value={event.teams.length}
+            disabled={disabled || !onResize}
+            onChange={(e) => onResize?.(Number(e.target.value))}
+          >
+            {sizes.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
         <label
           className={styles.toggle}
           title="On when registration is closed: teams without an opponent advance automatically."
@@ -296,13 +317,14 @@ export default function BracketBoard({
           Import from Discord
         </button>
       </div>
-      <div className={styles.rounds}>
-        {rounds.map(([stage, title]) => {
+      <div className={styles.rounds} style={{ "--rounds": rounds.length }}>
+        {rounds.map((stage) => {
           const list = matches.filter((m) => m.stage === stage);
           return (
             <div className={styles.round} key={stage}>
               <h2 className={styles.roundTitle}>
-                {title} <span>{list[0].format}</span>
+                {stage === "Grand final" ? "Final" : stage}{" "}
+                <span>{list[0].format}</span>
               </h2>
               <div className={styles.roundMatches}>{list.map(card)}</div>
             </div>

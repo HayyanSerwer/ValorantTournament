@@ -11,6 +11,7 @@ import {
   randomDraw,
   replaceTeams,
   reseed,
+  resizeBracket,
   setByes,
 } from "../../lib/admin-ops.mjs";
 import { validateEvent } from "../../lib/event-schema.mjs";
@@ -26,15 +27,17 @@ const secureRandom = () =>
 export default function EventEditor({ event: initial, username }) {
   const { event: latest, connected, accept } = useLiveEvent(initial);
   const [snapshot, setSnapshot] = useState(initial);
-  const [order, setOrder] = useState(identityOrder);
+  const size = snapshot.teams.length;
+  const [order, setOrder] = useState(() => identityOrder(size));
   const [panel, setPanel] = useState(detailsPanel);
   const [panelDirty, setPanelDirty] = useState(false);
   const [result, setResult] = useState(null);
-  // A Discord draw is a draft of all eight seeds: { entries, seeds }.
+  // A Discord draw is a draft of every seed: { entries, seeds }.
   const [draw, setDraw] = useState(null);
   const [saving, startSaving] = useTransition();
 
-  const seedDirty = !isIdentityOrder(order);
+  // The seeding draft only makes sense for the bracket size it was made for.
+  const seedDirty = order.length === size && !isIdentityOrder(order);
   const draftActive = seedDirty || draw !== null;
   const dirty = draftActive || panelDirty;
   const behind = latest.revision > snapshot.revision;
@@ -81,7 +84,7 @@ export default function EventEditor({ event: initial, username }) {
   function loadLatest() {
     if (!confirmDiscard()) return;
     setSnapshot(latest);
-    setOrder(identityOrder());
+    setOrder(identityOrder(size));
     setDraw(null);
     setPanelDirty(false);
     setResult(null);
@@ -158,9 +161,28 @@ export default function EventEditor({ event: initial, username }) {
       !window.confirm("Replace your unsaved seeding with a draw?")
     )
       return;
-    setOrder(identityOrder());
+    setOrder(identityOrder(size));
     setDraw({ entries, seeds: randomDraw(entries, secureRandom) });
     setResult(null);
+  }
+
+  function resize(nextSize) {
+    let next;
+    try {
+      next = resizeBracket(snapshot, nextSize);
+    } catch (problem) {
+      setResult({ error: true, message: problem.message });
+      return;
+    }
+    const lost = clearedResults(snapshot, next);
+    if (
+      lost.length &&
+      !window.confirm(
+        `Changing the bracket size clears ${lost.map(matchName).join(", ")}. Continue?`,
+      )
+    )
+      return;
+    submit({ kind: "size", size: nextSize });
   }
 
   function toggleByes() {
@@ -215,6 +237,7 @@ export default function EventEditor({ event: initial, username }) {
   const draftCount = draftCleared.length;
   const clearLabel = `Clear ${draftCount} result${draftCount > 1 ? "s" : ""} & save`;
   const drawTeams = draw ? draw.entries.length : 0;
+  const drawByes = draw ? draw.seeds.length - drawTeams : 0;
   const panelProps = {
     event: snapshot,
     saving,
@@ -277,9 +300,10 @@ export default function EventEditor({ event: initial, username }) {
               <div>
                 <strong>Random draw</strong>{" "}
                 <span>
-                  {drawTeams} team{drawTeams === 1 ? "" : "s"}
-                  {drawTeams < 8
-                    ? `, ${8 - drawTeams} bye${8 - drawTeams > 1 ? "s" : ""}`
+                  {drawTeams} team{drawTeams === 1 ? "" : "s"} in a{" "}
+                  {draw.seeds.length}-seed bracket
+                  {drawByes
+                    ? `, ${drawByes} bye${drawByes > 1 ? "s" : ""}`
                     : ""}
                   . Drag to change pairings. Saving replaces all seeds
                   {draftCount
@@ -336,7 +360,7 @@ export default function EventEditor({ event: initial, username }) {
               <button
                 className={styles.ghost}
                 disabled={saving}
-                onClick={() => setOrder(identityOrder())}
+                onClick={() => setOrder(identityOrder(size))}
               >
                 Undo
               </button>
@@ -345,7 +369,7 @@ export default function EventEditor({ event: initial, username }) {
                 disabled={saving}
                 onClick={() =>
                   submit({ kind: "seed", order: order.join(",") }, () =>
-                    setOrder(identityOrder()),
+                    setOrder(identityOrder(size)),
                   )
                 }
               >
@@ -356,11 +380,18 @@ export default function EventEditor({ event: initial, username }) {
           <BracketBoard
             event={view}
             base={snapshot}
-            order={draw ? identityOrder() : order}
+            order={
+              draw
+                ? identityOrder(draw.seeds.length)
+                : seedDirty
+                  ? order
+                  : identityOrder(size)
+            }
             selected={panel}
             disabled={saving}
             byes={snapshot.byes}
             onToggleByes={draftActive ? null : toggleByes}
+            onResize={draftActive ? null : resize}
             onImport={() => openPanel({ type: "discord" })}
             onSwap={swap}
             onBeginMove={beginMove}

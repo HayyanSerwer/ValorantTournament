@@ -345,17 +345,42 @@ Sub${index}#TEST`,
     "byes off clears bye-fed results",
   );
   assert.match(await (await request("/", {}, false)).text(), /Discord 0/);
+  // Brackets grow past eight: a 16-seed draw, then shrinking back.
+  const sixteen = Array.from({ length: 16 }, (_, i) =>
+    i < 11
+      ? { name: `Big ${i}`, roster: [`B${i}#EUW`] }
+      : { name: "", roster: [] },
+  );
+  assert.match(
+    await (
+      await save({ kind: "import", revision: 24, seeds: JSON.stringify(sixteen) })
+    ).text(),
+    /Changes published/,
+  );
+  const big = await event();
+  assert.equal(big.teams.length, 16);
+  assert.ok("R16-1" in big.matches);
+  assert.match(await (await request("/", {}, false)).text(), /Round of 16/);
+  assert.match(
+    await (await save({ kind: "size", revision: 25, size: 8 })).text(),
+    /seeds above 8 are dropped/,
+  );
+  assert.match(
+    await (await save({ kind: "size", revision: 25, size: 32 })).text(),
+    /Changes published/,
+  );
+  assert.equal((await event()).teams.length, 32);
   await provisionAdmin("smoke-admin", randomBytes(24).toString("hex"));
   assert.equal(
     (await (await request("/api/auth/session")).json()).user.isAdmin,
     false,
   );
   assert.match(
-    await (await save({ kind: "details", revision: 24 })).text(),
+    await (await save({ kind: "details", revision: 26 })).text(),
     /Admin access required/,
   );
   console.log(
-    "HTTP checks passed: public access, protected writes, credential login, admin page, live data, unchanged-poll 204, per-team saves, stale-save rejection, seeding validation, roster-preserving reseeds with targeted result clearing, winner advancement, corrections, Discord import auth/config, draws with byes, and session revocation.",
+    "HTTP checks passed: public access, protected writes, credential login, admin page, live data, unchanged-poll 204, per-team saves, stale-save rejection, seeding validation, roster-preserving reseeds with targeted result clearing, winner advancement, corrections, Discord import auth/config, draws with byes, brackets beyond eight teams, resizing, and session revocation.",
   );
 } finally {
   const stopped = new Promise((resolve) => server.once("exit", resolve));

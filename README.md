@@ -1,6 +1,6 @@
 # Paki Gang Tournament V3
 
-A public VALORANT tournament hub with private administrator accounts, teams and player rosters, match scores, and an automatically advancing eight-team bracket.
+A public VALORANT tournament hub with private administrator accounts, teams and player rosters, match scores, and an automatically advancing single-elimination bracket that fits any number of teams (4 to 64 seeds).
 
 ## Start locally
 
@@ -24,7 +24,7 @@ Passwords use salted scrypt hashes. Sessions expire after eight hours. Login att
 
 The admin page (`/admin`) is one bracket view with a side panel.
 
-- **Seeding:** drag a team by its ⠿ handle onto any quarterfinal seed to swap them (or click ⠿, then click the target seed; Esc cancels; works with keyboard and touch). Members always move with their team. Moves are a draft until you press **Save seeding**; the bar lists exactly which results the new seeding clears. A quarterfinal keeps its result when it still has the same two teams (sides swapped only); otherwise that quarterfinal and its later rounds reset. Schedules stay with the match. Semifinal and final slots fill from results only and cannot be dragged into.
+- **Seeding:** drag a team by its ⠿ handle onto any first-round seed to swap them (or click ⠿, then click the target seed; Esc cancels; works with keyboard and touch). Members always move with their team. Moves are a draft until you press **Save seeding**; the bar lists exactly which results the new seeding clears. A quarterfinal keeps its result when it still has the same two teams (sides swapped only); otherwise that quarterfinal and its later rounds reset. Schedules stay with the match. Semifinal and final slots fill from results only and cannot be dragged into.
 - **Teams & members:** click a team (or **+ Add team**) to rename it and add/remove up to two players plus one substitute (Enter adds; pasting several lines adds each). Renaming or member edits keep results; **Remove team** shows which results it clears before confirming. Player names / Riot IDs are public.
 - **Matches:** click a match header to set map wins (steppers or one-click final results), status, and time. BO1 finishes 1–0; the BO3 final 2–0 or 2–1. Completed results advance winners; if a correction changes a winner, the save button names the later results it clears.
 - **Event details:** shown in the side panel whenever no match or team is open.
@@ -57,7 +57,7 @@ Setup (once):
    ```
    Without `DISCORD_APPROVER_IDS`, any ✅ counts, including one a team adds to its own post.
 
-Use: **Import from Discord → Fetch registrations**. Untick teams or fix names, then press **Random draw**. The draw appears as a draft on the bracket: drag teams to change who plays whom, **Reshuffle**, or **Cancel**. **Save draw** replaces all eight seeds and clears existing results (match times are kept). The bracket holds eight teams. With fewer, the draw spreads teams so every quarterfinal has one, and empty seeds become **byes**: the lone team advances automatically. Turn byes off with the *Empty seeds are byes* switch while registration is still open. The bot only reads; it never posts and doesn't need to stay online. The token never leaves the server.
+Use: **Import from Discord → Fetch registrations**. Every readable ✅ post is ticked; untick teams or fix names, then press **Random draw**. The bracket becomes the smallest power of two that seats everyone (5 to 8 teams make 8 seeds, 9 to 16 make 16, up to 64), and empty seeds become **byes**: the draw spreads teams so every first-round match has one, and the lone team advances automatically. The draw appears as a draft on the bracket: drag teams to change who plays whom, **Reshuffle**, or **Cancel**. **Save draw** replaces all seeds and clears existing results. To add teams by hand past the current size, raise **Seeds** in the bracket toolbar first (this clears results; shrinking only works when the removed seeds are empty). Turn byes off with the *Empty seeds are byes* switch while registration is still open. The bot only reads; it never posts and doesn't need to stay online. The token never leaves the server.
 
 ## Storage and deployment
 

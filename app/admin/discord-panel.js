@@ -1,6 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
 import { fetchDiscordTeams } from "./actions";
+import { MAX_SIZE, sizeFor } from "../../lib/bracket.mjs";
 import styles from "./admin.module.css";
 
 const cx = (...names) => names.filter(Boolean).join(" ");
@@ -33,24 +34,28 @@ export default function DiscordPanel({ event, drawing, onDraw, onClose }) {
       if (result.error) return setError(result.error);
       setData(result);
       setNames({});
-      // Default: the first eight readable entries, in posting order.
+      // Default: every readable entry, in posting order.
       setSelected(
         new Set(
           result.teams
             .filter((team) => team.name)
-            .slice(0, 8)
+            .slice(0, MAX_SIZE)
             .map((team) => team.id),
         ),
       );
     });
   }
 
+  const seatsFor = (count) =>
+    count > 0 && count <= MAX_SIZE ? sizeFor(count) : 0;
   const nameOf = (team) => (names[team.id] ?? team.name).trim();
   const chosen = data ? data.teams.filter((team) => selected.has(team.id)) : [];
+  const seats = seatsFor(chosen.length);
   const lower = chosen.map((team) => nameOf(team).toLowerCase());
   let problem = "";
   if (!chosen.length) problem = "Select at least one team.";
-  else if (chosen.length > 8) problem = "The bracket holds eight teams.";
+  else if (chosen.length > MAX_SIZE)
+    problem = `The bracket holds at most ${MAX_SIZE} teams.`;
   else if (lower.some((name) => !name))
     problem = "Every selected team needs a name.";
   else if (new Set(lower).size !== lower.length)
@@ -123,6 +128,7 @@ export default function DiscordPanel({ event, drawing, onDraw, onClose }) {
           {data.teams.length === 0 ? (
             <p className={styles.note}>No approved registrations yet.</p>
           ) : (
+            <>
             <ul className={styles.imports}>
               {data.teams.map((team) => {
                 const on = selected.has(team.id);
@@ -131,7 +137,7 @@ export default function DiscordPanel({ event, drawing, onDraw, onClose }) {
                     <input
                       type="checkbox"
                       checked={on}
-                      disabled={!on && selected.size >= 8}
+                      disabled={!on && selected.size >= MAX_SIZE}
                       aria-label={`Include ${nameOf(team) || "this team"}`}
                       onChange={() => toggle(team.id)}
                     />
@@ -174,6 +180,7 @@ export default function DiscordPanel({ event, drawing, onDraw, onClose }) {
                 );
               })}
             </ul>
+            </>
           )}
           <div className={styles.panelFoot}>
             {problem && chosen.length > 0 && (
@@ -181,9 +188,13 @@ export default function DiscordPanel({ event, drawing, onDraw, onClose }) {
             )}
             <div className={styles.actions}>
               <span className={styles.push}>
-                {chosen.length}/8 selected
-                {chosen.length > 0 && chosen.length < 8
-                  ? ` · ${8 - chosen.length} bye${8 - chosen.length > 1 ? "s" : ""}`
+                {chosen.length} selected
+                {seats
+                  ? `, ${seats}-seed bracket${
+                      seats > chosen.length
+                        ? `, ${seats - chosen.length} bye${seats - chosen.length > 1 ? "s" : ""}`
+                        : ""
+                    }`
                   : ""}
               </span>
               <button

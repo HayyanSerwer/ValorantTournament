@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { fixtures, resolveBracket, updateMatch } from "../../lib/bracket.mjs";
+import { fixturesOf, resolveBracket, updateMatch } from "../../lib/bracket.mjs";
 import { PLAYERS, ROSTER_MAX } from "../../lib/format.mjs";
 import { clearedResults, saveTeam } from "../../lib/admin-ops.mjs";
 import { validateEvent } from "../../lib/event-schema.mjs";
@@ -129,7 +129,7 @@ export function MatchPanel({ event, id, saving, onDirty, onSave, onClose }) {
           [1, 2],
           [0, 2],
         ];
-  const source = fixtures.find((item) => item.id === id).sources;
+  const source = fixturesOf(event).find((item) => item.id === id).sources;
   const waiting = match.bye
     ? `Bye: ${name(match.winner)} advances automatically.`
     : match.empty
@@ -261,7 +261,9 @@ export function TeamPanel({ event, slot, saving, onDirty, onSave, onClose }) {
   const [confirmRemove, setConfirmRemove] = useState(false);
   const dirty = !sameJson(draft, initial);
   useReportDirty(dirty, onDirty);
-  const fixture = fixtures.find((item) => item.sources.includes(slot + 1));
+  const fixture = fixturesOf(event).find((item) =>
+    item.sources.includes(slot + 1),
+  );
   const opponentSlot = fixture.sources.find((item) => item !== slot + 1);
   const opponent = event.teams[opponentSlot - 1] || `seed ${opponentSlot}`;
 

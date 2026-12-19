@@ -4,12 +4,11 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { logout } from "./auth-actions";
 import useLiveEvent from "./use-live-event";
-import { resolveBracket } from "../lib/bracket.mjs";
+import { resolveBracket, stagesFor } from "../lib/bracket.mjs";
 import { PLAYERS } from "../lib/format.mjs";
 
 const TeamContext = createContext([]);
 const tabs = ["Overview", "Matches", "Bracket", "Teams"];
-const stages = ["Quarterfinals", "Semifinals", "Grand final"];
 
 const seed = (slot) => String(slot).padStart(2, "0");
 const STAR = "0,-1 0.235,-0.324 0.951,-0.309 0.38,0.124 0.588,0.809 0,0.4 -0.588,0.809 -0.38,0.124 -0.951,-0.309 -0.235,-0.324";
@@ -80,17 +79,32 @@ function Score({ match, index, flash }) {
   );
 }
 
-function Bracket({ fixtures, flashes }) {
+function Bracket({ fixtures, stages, flashes }) {
   // Hovering or focusing a team traces its run through the bracket.
   const [traced, setTraced] = useState(null);
   return (
     <div className="bracket-scroll">
-      <div className="bracket" data-tracing={traced !== null || undefined}>
+      <div
+        className="bracket"
+        data-tracing={traced !== null || undefined}
+        style={{
+          "--rounds": stages.length,
+          "--first": fixtures.filter((match) => match.round === 0).length,
+        }}
+      >
         {stages.map((stage, index) => (
-          <div className={`bracket-round round-${index}`} key={stage}>
+          <div
+            className={`bracket-round ${index === 0 ? "first" : ""} ${
+              index === stages.length - 1 ? "last" : ""
+            }`}
+            key={stage}
+            style={{
+              "--n": fixtures.filter((match) => match.stage === stage).length,
+            }}
+          >
             <div className="round-heading">
               {stage}
-              <span>{index === 2 ? "Bo3" : "Bo1"}</span>
+              <span>{stage === "Grand final" ? "Bo3" : "Bo1"}</span>
             </div>
             <div className="round-matches">
               {fixtures
@@ -170,6 +184,7 @@ function useMatchFlashes(fixtures, revision) {
 export default function Home({ event: initialEvent, signedIn, isAdmin }) {
   const { event, connected } = useLiveEvent(initialEvent);
   const fixtures = resolveBracket(event);
+  const stages = stagesFor(event.teams.length);
   const flashes = useMatchFlashes(fixtures, event.revision);
   const champion = fixtures.find((match) => match.id === "GF").winner;
   const live = fixtures.some((match) => match.status === "live");
@@ -214,10 +229,21 @@ export default function Home({ event: initialEvent, signedIn, isAdmin }) {
     fixtures.filter(
       (match) => match.stage === name && match.status === "completed",
     ).length;
+  // Byes and empty matches are never played, so they don't count.
+  const playable = (name) =>
+    fixtures.filter((match) => match.stage === name && !match.bye && !match.empty)
+      .length;
   const progress = [
-    ["Teams", `${confirmed} / 8 confirmed`, confirmed === 8],
-    ["Quarterfinals", `${completedIn("Quarterfinals")} / 4 played`, completedIn("Quarterfinals") === 4],
-    ["Semifinals", `${completedIn("Semifinals")} / 2 played`, completedIn("Semifinals") === 2],
+    [
+      "Teams",
+      `${confirmed} registered`,
+      fixtures.some((match) => match.status !== "pending"),
+    ],
+    ...stages.slice(0, -1).map((name) => [
+      name,
+      `${completedIn(name)} / ${playable(name)} played`,
+      playable(name) > 0 && completedIn(name) === playable(name),
+    ]),
     [
       "Grand final",
       champion ? "Played" : fixtures.at(-1).status === "live" ? "Live now" : "Pending",
@@ -337,7 +363,7 @@ export default function Home({ event: initialEvent, signedIn, isAdmin }) {
             <div>
               <dt>Teams</dt>
               <dd>
-                <b>{confirmed}</b>/8
+                <b>{confirmed}</b> registered
               </dd>
             </div>
             <div>
@@ -347,6 +373,10 @@ export default function Home({ event: initialEvent, signedIn, isAdmin }) {
             <div className="prize">
               <dt>Prize pool</dt>
               <dd>{event.prize}</dd>
+            </div>
+            <div>
+              <dt>Rules</dt>
+              <dd>Everything is allowed</dd>
             </div>
           </dl>
         </section>
@@ -405,7 +435,9 @@ export default function Home({ event: initialEvent, signedIn, isAdmin }) {
                 <span className="stage-dot" />
                 Playoffs<span className="tag">SE</span>
               </button>
-              <p>7 matches · 8 teams</p>
+              <p>
+                {fixtures.length} matches · {event.teams.length} seeds
+              </p>
             </div>
             <div className="sidebar-section">
               <div className="sidebar-title">Progress</div>
@@ -578,23 +610,26 @@ export default function Home({ event: initialEvent, signedIn, isAdmin }) {
                       </div>
                       <p>
                         A 2v2 VALORANT Skirmish for the Paki Gang Discord.
-                        Eight teams play a single-elimination bracket, with a
-                        best-of-three grand final.
+                        Every registered team plays a single-elimination
+                        bracket, with a best-of-three grand final.
                       </p>
-                      <ol className="format-strip">
-                        <li>
-                          <span>Quarterfinals</span>
-                          <strong>Best of 1</strong>
-                        </li>
-                        <li>
-                          <span>Semifinals</span>
-                          <strong>Best of 1</strong>
-                        </li>
-                        <li>
-                          <span>Grand final</span>
-                          <strong>Best of 3</strong>
-                        </li>
+                      <ol
+                        className="format-strip"
+                        style={{ "--n": stages.length }}
+                      >
+                        {stages.map((name) => (
+                          <li key={name}>
+                            <span>{name}</span>
+                            <strong>
+                              Best of {name === "Grand final" ? 3 : 1}
+                            </strong>
+                          </li>
+                        ))}
                       </ol>
+                      <div className="rules-note">
+                        <h3>Rules</h3>
+                        <p>Everything is allowed.</p>
+                      </div>
                     </div>
                   )}
                 </>
@@ -605,41 +640,54 @@ export default function Home({ event: initialEvent, signedIn, isAdmin }) {
                     <h2>Playoff bracket</h2>
                     <span>Hover a team to trace its run</span>
                   </div>
-                  <Bracket fixtures={fixtures} flashes={flashes} />
+                  <Bracket fixtures={fixtures} stages={stages} flashes={flashes} />
                 </>
               )}
               {activeTab === "Teams" && (
                 <>
                   <div className="section-title">
                     <h2>Participating teams</h2>
-                    <span>{confirmed} of 8 confirmed</span>
+                    <span>
+                      {confirmed} team{confirmed === 1 ? "" : "s"}
+                    </span>
                   </div>
-                  <div className="team-grid">
-                    {Array.from({ length: 8 }, (_, index) => (
-                      <div
-                        className={`team-card ${event.teams[index] ? "" : "open"}`}
-                        key={index}
-                      >
-                        <Team slot={index + 1} />
-                        {event.rosters[index].length > 0 ? (
-                          <ul className="public-roster">
-                            {event.rosters[index].map((player, playerIndex) => (
-                              <li key={player}>
-                                {player}
-                                {playerIndex === PLAYERS && <small>Sub</small>}
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <p className="roster-empty">
-                            {event.teams[index]
-                              ? "Roster not published yet."
-                              : "Open slot"}
-                          </p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
+                  {confirmed === 0 ? (
+                    <div className="empty-state">
+                      <h3>No teams yet</h3>
+                      <p>
+                        Teams appear here once they are drawn from the Discord
+                        registrations.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="team-grid">
+                      {event.teams.map((name, index) =>
+                        name ? (
+                          <div className="team-card" key={index}>
+                            <Team slot={index + 1} />
+                            {event.rosters[index].length > 0 ? (
+                              <ul className="public-roster">
+                                {event.rosters[index].map(
+                                  (player, playerIndex) => (
+                                    <li key={player}>
+                                      {player}
+                                      {playerIndex === PLAYERS && (
+                                        <small>Sub</small>
+                                      )}
+                                    </li>
+                                  ),
+                                )}
+                              </ul>
+                            ) : (
+                              <p className="roster-empty">
+                                Roster not published yet.
+                              </p>
+                            )}
+                          </div>
+                        ) : null,
+                      )}
+                    </div>
+                  )}
                 </>
               )}
             </div>

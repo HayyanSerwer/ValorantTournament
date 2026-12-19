@@ -7,6 +7,7 @@ import {
   parseOrder,
   replaceTeams,
   reseed,
+  resizeBracket,
   saveTeam,
   setByes,
 } from "../../lib/admin-ops.mjs";
@@ -34,7 +35,12 @@ function apply(current, formData) {
       scheduled: formData.get("scheduled"),
     });
   if (kind === "seed")
-    return reseed(current, parseOrder(formData.get("order")));
+    return reseed(
+      current,
+      parseOrder(formData.get("order"), current.teams.length),
+    );
+  if (kind === "size")
+    return resizeBracket(current, Number(formData.get("size")));
   if (kind === "team") {
     if (typeof formData.get("name") !== "string")
       throw new Error("Missing team name.");
