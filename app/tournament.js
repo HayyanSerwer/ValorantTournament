@@ -222,7 +222,10 @@ export default function Home({
   const confirmed = event.teams.filter(Boolean).length;
   const [activeTab, setActiveTab] = useState("Overview");
   const [matchFilter, setMatchFilter] = useState("Upcoming");
-  const [stage, setStage] = useState("All stages");
+  const [pickedStage, setStage] = useState("All stages");
+  // A resize can remove the picked round (e.g. Round of 32 after shrinking).
+  // Fall back to every stage instead of showing an empty list.
+  const stage = stages.includes(pickedStage) ? pickedStage : "All stages";
   const [expandedMatch, setExpandedMatch] = useState(null);
   function selectTab(tab) {
     setActiveTab(tab);

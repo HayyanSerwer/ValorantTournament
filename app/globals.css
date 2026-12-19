@@ -1364,14 +1364,51 @@ form .button {
   font-size: 14px;
   color: var(--muted);
 }
-.account-back {
-  display: inline-block;
-  margin: 16px 0;
-  font-size: 14px;
-  color: var(--muted);
-}
-.account-back:hover {
+/* Back links: a compact bordered chip with a chevron that nudges left on
+   hover. Shared by the sign-in, admin-denied and admin workspace headers. */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface-raised);
   color: var(--text);
+  font-family: var(--display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    border-color 160ms var(--ease-out),
+    background-color 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+.back-link svg {
+  flex: none;
+  color: var(--red);
+  transition: transform 180ms var(--ease-out);
+}
+.back-link:hover {
+  border-color: var(--red);
+  background: color-mix(in srgb, var(--red) 12%, var(--surface-raised));
+}
+.back-link:hover svg {
+  transform: translateX(-3px);
+}
+.back-link:active {
+  transform: translateY(1px);
+}
+.back-link:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+.account-back {
+  margin: 18px 0 0;
 }
 
 .skip-link {

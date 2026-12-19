@@ -295,13 +295,14 @@ export default function EventEditor({ event: initial, username }) {
     <main className={styles.page}>
       <header className={styles.top}>
         <Link
-          className={styles.back}
+          className="back-link"
           href="/"
           onClick={(event) => {
             if (!confirmDiscard()) event.preventDefault();
           }}
         >
-          ← Public site
+          <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <span>Public site</span>
         </Link>
         <h1 className={styles.title}>
           {snapshot.title} <span>Admin</span>
