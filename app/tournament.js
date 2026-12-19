@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { logout } from "./auth-actions";
 import useLiveEvent from "./use-live-event";
 import { resolveBracket, stagesFor } from "../lib/bracket.mjs";
@@ -252,6 +253,25 @@ function Sidebar({ event, fixtures, stages, champion, confirmed, onOpen }) {
         A community-run event. Not affiliated with Riot Games.
       </p>
     </aside>
+  );
+}
+
+// Secret way to /revv: a faint cat in the bottom-right corner that pops up when
+// the cursor finds it. A button rather than a link, so the browser doesn't show
+// a URL status bubble when it's hovered.
+function SecretCorner() {
+  const router = useRouter();
+  return (
+    <button
+      type="button"
+      className="secret-corner"
+      tabIndex={-1}
+      aria-label="Secret"
+      onPointerEnter={() => router.prefetch("/revv")}
+      onClick={() => router.push("/revv")}
+    >
+      <span aria-hidden="true">😹</span>
+    </button>
   );
 }
 
@@ -910,10 +930,7 @@ export default function Home({
           <span>Independent community tournament</span>
         </div>
       </footer>
-      {/* Secret: a corner that only shows itself when the cursor finds it. */}
-      <Link className="secret-corner" href="/revv" tabIndex={-1} aria-label="Secret">
-        <span aria-hidden="true">😹</span>
-      </Link>
+      <SecretCorner />
     </TeamContext.Provider>
   );
 }
