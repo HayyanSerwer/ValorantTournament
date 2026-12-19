@@ -11,12 +11,12 @@ export default async function Page() {
   const [event, session, ranks] = await Promise.all([
     readEvent(),
     getSession(),
-    readJson("ranks.json", emptyRanks).catch(() => emptyRanks),
+    readJson("ranks.json", emptyRanks).catch(() => null),
   ]);
   return (
     <Tournament
       event={event}
-      ranks={ranks.players}
+      ranks={ranks}
       signedIn={Boolean(session?.user)}
       isAdmin={isAdminSession(session)}
     />

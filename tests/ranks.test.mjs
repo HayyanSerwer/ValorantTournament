@@ -16,8 +16,9 @@ function fakeApi(table) {
   const calls = [];
   const fetchImpl = async (url, options) => {
     calls.push({ url, auth: options.headers.Authorization });
-    const key = decodeURIComponent(url.split("/pc/")[1]);
-    const entry = table[key] ?? { status: 404 };
+    const path = decodeURIComponent(new URL(url).pathname);
+    const key = path.split("/pc/")[1];
+    const entry = table[path] ?? (key && table[key]) ?? { status: 404 };
     return {
       status: entry.status ?? 200,
       ok: (entry.status ?? 200) < 400,
@@ -82,6 +83,32 @@ test("a bad key stops everything; a rate limit pauses the batch", async () => {
   });
 });
 
+test("a region miss resolves the account shard and retries the rank there", async () => {
+  const { fetchImpl, calls } = fakeApi({
+    "/valorant/v2/account/a/111": { body: { data: { region: "eu" } } },
+    "/valorant/v3/mmr/eu/pc/a/111": ranked(12, "Gold 1", 50),
+  });
+  assert.deepEqual(await fetchRank("a#111", config, fetchImpl), { tier: 12, name: "Gold 1", rr: 50 });
+  assert.deepEqual(calls.map(({ url }) => new URL(url).pathname), [
+    "/valorant/v3/mmr/ap/pc/a/111",
+    "/valorant/v2/account/a/111",
+    "/valorant/v3/mmr/eu/pc/a/111",
+  ]);
+});
+
+test("a rate limit during region resolution pauses rather than skipping a player", async () => {
+  const { fetchImpl } = fakeApi({
+    "/valorant/v2/account/a/111": {
+      status: 429,
+      headers: { "retry-after": "51", "x-ratelimit-reset": "12" },
+    },
+  });
+  const result = await rankBatch(["a#111"], 0, config, { fetchImpl });
+  assert.equal(result.retryAfter, 51);
+  assert.equal(result.next, 0);
+  assert.deepEqual(result.updates, {});
+});
+
 test("batches walk the roster and merged ranks drop removed players", async () => {
   const event = {
     teams: ["One", "", "Three"],
@@ -99,6 +126,8 @@ test("batches walk the roster and merged ranks drop removed players", async () =
     "t",
   );
   assert.deepEqual(Object.keys(saved.players).sort(), ["a#111", "b#222"]);
+  assert.equal(saved.revision, 1);
+  assert.equal(mergeRanks(saved, {}, ids, "t2").revision, 2);
   assert.throws(() => rankConfig({}), /HENRIK_API_KEY/);
   assert.deepEqual(rankConfig({ HENRIK_API_KEY: "k" }), { apiKey: "k", region: "ap" });
   assert.deepEqual(rankConfig({ HENRIKDEV_API_KEY: "d" }), { apiKey: "d", region: "ap" });

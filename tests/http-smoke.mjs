@@ -8,6 +8,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import os from "node:os";
 import path from "node:path";
 import { provisionAdmin } from "../lib/admin-accounts.mjs";
+import { updateJson } from "../lib/json-store.mjs";
+import { emptyRanks, mergeRanks } from "../lib/ranks.mjs";
 const require = createRequire(import.meta.url);
 const {
   encodeReply,
@@ -204,6 +206,19 @@ Sub${index}#TEST`,
   assert.equal(updatedPoll.status, 200);
   assert.equal((await updatedPoll.json()).revision, current.revision);
   assert.equal((await request("/api/tournament?since=8", {}, false)).status, 204);
+  assert.equal((await request("/api/tournament?since=8&ranksSince=0", {}, false)).status, 204);
+  const playerRank = { tier: 12, name: "Gold 1", rr: 50 };
+  await updateJson("ranks.json", emptyRanks, (saved) =>
+    mergeRanks(saved, { "player0#test": playerRank }, ["Player0#TEST"], "t"),
+  );
+  await delay(1100);
+  const rankPoll = await request("/api/tournament?since=8&ranksSince=0", {}, false);
+  assert.equal(rankPoll.status, 200);
+  const rankedEvent = await rankPoll.json();
+  assert.equal(rankedEvent.revision, 8);
+  assert.deepEqual(rankedEvent.ranks, { revision: 1, players: { "player0#test": playerRank } });
+  assert.equal((await request("/api/tournament?since=8&ranksSince=1", {}, false)).status, 204);
+  assert.equal((await event()).ranks, undefined);
   for (const bad of ["0,0,1,2,3,4,5,6", "0,1,2,3,4,5,6", "x"])
     assert.match(
       await (await save({ kind: "seed", revision: 8, order: bad })).text(),

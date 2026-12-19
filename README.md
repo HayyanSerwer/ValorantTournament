@@ -64,8 +64,8 @@ Use: **Import from Discord → Fetch registrations**. The fetched list is saved 
 The public **Teams** tab shows each player's current competitive rank with its icon. Ranks come from the unofficial [HenrikDev VALORANT API](https://docs.henrikdev.xyz) (tracker.gg has no public API); icons come from valorant-api.com.
 
 1. Create a free key at https://api.henrikdev.xyz/dashboard (API Keys → Generate New Key).
-2. Set `HENRIK_API_KEY` (and `VALORANT_REGION` if your players are not on Asia-Pacific, the default `ap`) in `.env.local` and in Vercel, then redeploy.
-3. In the admin, press **Fetch ranks**. It looks up every rostered Riot ID a few at a time, waits when the API rate-limits, and saves the results (`ranks.json`). Press it again whenever you want fresh ranks; players no longer on a roster are dropped.
+2. Set `HENRIK_API_KEY` in `.env.local` and in Vercel, then redeploy. Set `VALORANT_REGION` to the most common account region (`ap` by default, or `eu` for Europe) to reduce requests. If a rank lookup misses, the app checks the account's region and retries there if needed.
+3. In the admin, press **Fetch ranks**. It looks up every rostered Riot ID a few at a time, waits when the API rate-limits, and saves each batch (`ranks.json`). Visitors on the public **Teams** tab see saved ranks update without reloading. Press **Fetch ranks** again whenever you want fresh ranks; players no longer on a roster are dropped.
 
 Players whose Riot ID can't be found show "No rank found". Check the spelling of their Riot ID in the team's roster.
 

@@ -210,9 +210,9 @@ export default function EventEditor({ event: initial, username }) {
         if (step.done) {
           setResult({
             error: false,
-            message: `Ranks saved for ${step.total} player${step.total === 1 ? "" : "s"}${
-              failed ? `; ${failed} could not be found` : ""
-            }.`,
+            message: `Updated ${step.total - failed} of ${step.total} player ranks in the public Teams tab.${
+              failed ? ` ${failed} lookups failed; any previously saved ranks were kept.` : ""
+            }`,
           });
           return;
         }

@@ -222,18 +222,18 @@ function Rank({ rank }) {
 
 export default function Home({
   event: initialEvent,
-  ranks = {},
+  ranks: initialRanks,
   signedIn,
   isAdmin,
 }) {
-  const { event, connected } = useLiveEvent(initialEvent);
+  const [activeTab, setActiveTab] = useState("Overview");
+  const { event, connected, ranks } = useLiveEvent(initialEvent, initialRanks, activeTab === "Teams");
   const fixtures = useMemo(() => resolveBracket(event), [event]);
   const stages = useMemo(() => stagesFor(event.teams.length), [event.teams.length]);
   const flashes = useMatchFlashes(fixtures, event.revision);
   const champion = fixtures.find((match) => match.id === "GF").winner;
   const live = fixtures.some((match) => match.status === "live");
   const confirmed = event.teams.filter(Boolean).length;
-  const [activeTab, setActiveTab] = useState("Overview");
   const [pickedFilter, setMatchFilter] = useState(null);
   const matchFilter = pickedFilter ?? (champion ? "Results" : "Upcoming");
   const [pickedStage, setStage] = useState("All stages");
