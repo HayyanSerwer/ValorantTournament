@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { logout } from "./auth-actions";
@@ -10,7 +10,12 @@ import { PLAYERS } from "../lib/format.mjs";
 import { rankIcon, rankKey, teamRank } from "../lib/ranks.mjs";
 
 const TeamContext = createContext({ teams: [], byId: {} });
-const tabs = ["Overview", "Matches", "Bracket", "Teams"];
+const NAV = [
+  ["overview", "/", "Overview"],
+  ["matches", "/matches", "Matches"],
+  ["bracket", "/bracket", "Bracket"],
+  ["teams", "/teams", "Teams"],
+];
 
 const seed = (slot) => String(slot).padStart(2, "0");
 const STAR = "0,-1 0.235,-0.324 0.951,-0.309 0.38,0.124 0.588,0.809 0,0.4 -0.588,0.809 -0.38,0.124 -0.951,-0.309 -0.235,-0.324";
@@ -121,7 +126,7 @@ function useDaysUntil(start) {
   return days;
 }
 
-function Sidebar({ event, fixtures, stages, champion, confirmed, onOpen }) {
+function Sidebar({ event, fixtures, stages, champion, confirmed }) {
   const start = useMemo(() => parseStart(event.dates), [event.dates]);
   const days = useDaysUntil(start);
   const started = fixtures.some((match) => match.status !== "pending");
@@ -155,7 +160,7 @@ function Sidebar({ event, fixtures, stages, champion, confirmed, onOpen }) {
   return (
     <aside className="left-sidebar">
       <p className="side-eyebrow">Event</p>
-      <button className="side-when" onClick={() => onOpen("Overview")}>
+      <div className="side-when">
         {start ? (
           <span className="side-cal" aria-hidden="true">
             <b>{start.day}</b>
@@ -169,7 +174,7 @@ function Sidebar({ event, fixtures, stages, champion, confirmed, onOpen }) {
             <em className={champion ? "is-done" : ""}>{countdown}</em>
           )}
         </span>
-      </button>
+      </div>
 
       <p className="side-eyebrow road-title">Road to the final</p>
       <ol className="side-road">
@@ -182,7 +187,7 @@ function Sidebar({ event, fixtures, stages, champion, confirmed, onOpen }) {
               : "";
           return (
             <li key={round.name} className={`${state} ${isFinal ? "is-final" : ""}`}>
-              <button onClick={() => onOpen(isFinal ? "Bracket" : "Matches")}>
+              <Link href={isFinal ? "/bracket" : `/matches?stage=${encodeURIComponent(round.name)}`}>
                 <span className="side-round-name">
                   {round.name}
                   {index === current && !champion && (
@@ -220,7 +225,7 @@ function Sidebar({ event, fixtures, stages, champion, confirmed, onOpen }) {
                     ))}
                   </span>
                 )}
-              </button>
+              </Link>
             </li>
           );
         })}
@@ -396,6 +401,150 @@ function Bracket({ fixtures, stages, flashes }) {
   );
 }
 
+const ZOOM_MIN = 0.5;
+const ZOOM_MAX = 1.4;
+const clampZoom = (value) =>
+  Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value)) * 100) / 100;
+
+// The bracket page: a fixed-height stage you drag around (or scroll inside)
+// instead of the whole page scrolling, with zoom and fit-to-width controls.
+function BracketStage({ fixtures, stages, flashes }) {
+  const stageRef = useRef(null);
+  const drag = useRef(null);
+  const [zoom, setZoom] = useState(1);
+  const [dragging, setDragging] = useState(false);
+
+  const zoomRef = useRef(1);
+  zoomRef.current = zoom;
+  // Scales the bracket so every round fits the stage's width. The zoomed
+  // content's width divided by the current zoom gives its natural width.
+  const fit = useCallback(() => {
+    const el = stageRef.current;
+    const content = el?.firstElementChild;
+    if (!content) return;
+    const style = getComputedStyle(el);
+    const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const natural = content.getBoundingClientRect().width / zoomRef.current;
+    setZoom(clampZoom(Math.min(1, room / natural)));
+  }, []);
+  useEffect(() => {
+    const frame = requestAnimationFrame(fit);
+    return () => cancelAnimationFrame(frame);
+  }, [fit, stages.length]);
+
+  // The stage fills the window below it, so only the stage scrolls.
+  useEffect(() => {
+    const el = stageRef.current;
+    const size = () => {
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      el.style.height = `${Math.max(420, window.innerHeight - top - 20)}px`;
+    };
+    size();
+    window.addEventListener("resize", size);
+    return () => window.removeEventListener("resize", size);
+  }, []);
+
+  // Ctrl/Cmd + wheel (and trackpad pinch) zooms; a plain wheel scrolls.
+  useEffect(() => {
+    const el = stageRef.current;
+    const onWheel = (event) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      setZoom((current) => clampZoom(current * (event.deltaY > 0 ? 0.92 : 1.08)));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  function onPointerDown(event) {
+    if (event.pointerType !== "mouse" || event.button !== 0) return;
+    const el = stageRef.current;
+    drag.current = {
+      x: event.clientX,
+      y: event.clientY,
+      left: el.scrollLeft,
+      top: el.scrollTop,
+      moved: false,
+      id: event.pointerId,
+    };
+  }
+  function onPointerMove(event) {
+    const state = drag.current;
+    if (!state) return;
+    const dx = event.clientX - state.x;
+    const dy = event.clientY - state.y;
+    if (!state.moved && Math.hypot(dx, dy) < 5) return;
+    if (!state.moved) {
+      state.moved = true;
+      stageRef.current.setPointerCapture(state.id);
+      setDragging(true);
+    }
+    stageRef.current.scrollLeft = state.left - dx;
+    stageRef.current.scrollTop = state.top - dy;
+  }
+  function endDrag() {
+    if (!drag.current) return;
+    // Leave the "moved" flag for the click that follows a drag to swallow.
+    const moved = drag.current.moved;
+    drag.current = moved ? { moved: true, ended: true } : null;
+    setDragging(false);
+  }
+  function swallowDragClick(event) {
+    if (drag.current?.ended) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    drag.current = null;
+  }
+
+  return (
+    <>
+      <div className="stage-bar">
+        <span className="stage-hint">
+          Drag to move around · Click a team to trace its run
+        </span>
+        <div className="zoom-controls" role="group" aria-label="Zoom">
+          <button
+            type="button"
+            aria-label="Zoom out"
+            disabled={zoom <= ZOOM_MIN}
+            onClick={() => setZoom((current) => clampZoom(current - 0.1))}
+          >
+            −
+          </button>
+          <span className="zoom-value" aria-live="polite">
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            aria-label="Zoom in"
+            disabled={zoom >= ZOOM_MAX}
+            onClick={() => setZoom((current) => clampZoom(current + 0.1))}
+          >
+            +
+          </button>
+          <button type="button" className="zoom-fit" onClick={fit}>
+            Fit
+          </button>
+        </div>
+      </div>
+      <div
+        ref={stageRef}
+        className={`bracket-stage ${dragging ? "is-dragging" : ""}`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onClickCapture={swallowDragClick}
+      >
+        <div className="bracket-zoom" style={{ zoom }}>
+          <Bracket fixtures={fixtures} stages={stages} flashes={flashes} />
+        </div>
+      </div>
+    </>
+  );
+}
+
 // Tracks which matches changed between polls so only they animate.
 function useMatchFlashes(fixtures, revision) {
   const previous = useRef(null);
@@ -446,13 +595,18 @@ function Rank({ rank }) {
 }
 
 export default function Home({
+  view = "overview",
+  stage: initialStage = "",
   event: initialEvent,
   ranks: initialRanks,
   signedIn,
   isAdmin,
 }) {
-  const [activeTab, setActiveTab] = useState("Overview");
-  const { event, connected, ranks } = useLiveEvent(initialEvent, initialRanks, activeTab === "Teams" || activeTab === "Bracket");
+  const { event, connected, ranks } = useLiveEvent(
+    initialEvent,
+    initialRanks,
+    view === "teams" || view === "bracket",
+  );
   const fixtures = useMemo(() => resolveBracket(event), [event]);
   const stages = useMemo(() => stagesFor(event.teams.length), [event.teams.length]);
   const flashes = useMatchFlashes(fixtures, event.revision);
@@ -461,32 +615,11 @@ export default function Home({
   const confirmed = event.teams.filter(Boolean).length;
   const [pickedFilter, setMatchFilter] = useState(null);
   const matchFilter = pickedFilter ?? (champion ? "Results" : "Upcoming");
-  const [pickedStage, setStage] = useState("All stages");
+  const [pickedStage, setStage] = useState(initialStage || "All stages");
   // A resize can remove the picked round (e.g. Round of 32 after shrinking).
   // Fall back to every stage instead of showing an empty list.
   const stage = stages.includes(pickedStage) ? pickedStage : "All stages";
   const [expandedMatch, setExpandedMatch] = useState(null);
-  function selectTab(tab) {
-    setActiveTab(tab);
-    setExpandedMatch(null);
-  }
-  function handleTabKey(event) {
-    const index = tabs.indexOf(activeTab);
-    const next =
-      event.key === "ArrowRight"
-        ? (index + 1) % tabs.length
-        : event.key === "ArrowLeft"
-          ? (index + tabs.length - 1) % tabs.length
-          : event.key === "Home"
-            ? 0
-            : event.key === "End"
-              ? tabs.length - 1
-              : undefined;
-    if (next === undefined) return;
-    event.preventDefault();
-    selectTab(tabs[next]);
-    document.getElementById(`tab-${tabs[next]}`).focus();
-  }
   const visibleMatches = fixtures.filter(
     (match) =>
       !match.bye &&
@@ -494,13 +627,11 @@ export default function Home({
       (matchFilter === "Results"
         ? match.status === "completed"
         : match.status !== "completed") &&
-      (activeTab === "Overview" ||
-        stage === "All stages" ||
-        match.stage === stage),
+      (view === "overview" || stage === "All stages" || match.stage === stage),
   );
   if (matchFilter !== "Results")
     visibleMatches.sort((first, second) => Number(second.status === "live") - Number(first.status === "live"));
-  const shownMatches = activeTab === "Overview" ? visibleMatches.slice(0, 6) : visibleMatches;
+  const shownMatches = view === "overview" ? visibleMatches.slice(0, 6) : visibleMatches;
   const teamContext = useMemo(
     () => ({
       teams: event.teams,
@@ -511,37 +642,42 @@ export default function Home({
     }),
     [event.teams, event.rosters, fixtures, ranks],
   );
+  const pageTitle = { matches: "Matches", bracket: "Bracket", teams: "Teams" }[view];
   return (
     <TeamContext.Provider value={teamContext}>
       <a className="skip-link" href="#event-content">
-        Skip to tournament
+        Skip to content
       </a>
       <header className="site-header">
         <div className="header-inner">
-          <a className="brand" href="#" aria-label="Paki Gang home">
+          <Link className="brand" href="/" aria-label="Paki Gang home">
             <span className="brand-symbol" aria-hidden="true">
               PG
             </span>
-            <span className="brand-name">
-              Paki Gang
-            </span>
-          </a>
-          <nav aria-label="Main navigation">
-            <a
-              href="#event-content"
-              className="active"
-              onClick={() => selectTab("Overview")}
-            >
-              Tournaments
-            </a>
-            <a href="#event-content" onClick={() => selectTab("Matches")}>
-              Matches
-            </a>
-            <a href="#event-content" onClick={() => selectTab("Teams")}>
-              Teams
-            </a>
+            <span className="brand-name">Paki Gang</span>
+          </Link>
+          <nav className="main-nav" aria-label="Main navigation">
+            {NAV.map(([key, href, label]) => (
+              <Link
+                key={key}
+                href={href}
+                className={view === key ? "active" : ""}
+                aria-current={view === key ? "page" : undefined}
+              >
+                {label}
+                {key === "teams" && <span className="count">{confirmed}</span>}
+              </Link>
+            ))}
           </nav>
           <div className="header-actions">
+            <span
+              className={`sync-label ${connected ? "" : "offline"}`}
+              role="status"
+              title={connected ? "Scores update live" : "Reconnecting"}
+            >
+              <i aria-hidden="true" />
+              <span>{connected ? "Live" : "Reconnecting"}</span>
+            </span>
             {signedIn ? (
               <div className="header-account">
                 {isAdmin && (
@@ -570,366 +706,329 @@ export default function Home({
           </div>
         </div>
       </header>
-      <main className="site-container">
+      <main className={`site-container view-${view}`}>
         <nav className="breadcrumb" aria-label="Breadcrumb">
           <span>Paki Gang</span>
           <span aria-hidden="true">/</span>
-          <span>Tournaments</span>
-          <span aria-hidden="true">/</span>
-          <span aria-current="page">{event.title}</span>
+          {pageTitle ? (
+            <>
+              <Link href="/">{event.title}</Link>
+              <span aria-hidden="true">/</span>
+              <span aria-current="page">{pageTitle}</span>
+            </>
+          ) : (
+            <span aria-current="page">{event.title}</span>
+          )}
         </nav>
+        {view === "overview" ? (
         <section className="event-hero" aria-labelledby="event-title">
-          <div className="hero-art" aria-hidden="true">
-            <span className="shard shard-a" />
-            <span className="shard shard-b" />
-            <span className="shard shard-c" />
-            <svg className="crescent" viewBox="0 0 100 100">
-              <mask id="crescent-cut">
-                <rect width="100" height="100" fill="#fff" />
-                <circle cx="56" cy="42" r="35" fill="#000" />
-              </mask>
-              <circle cx="46" cy="52" r="40" fill="currentColor" mask="url(#crescent-cut)" />
-              <polygon
-                points={STAR}
-                fill="currentColor"
-                transform="translate(70 26) scale(12) rotate(40)"
-              />
-            </svg>
-          </div>
-          <div className="event-hero-content">
-            <div className="hero-tags">
-              <span
-                className={`status ${live ? "is-live" : champion ? "is-done" : ""}`}
-              >
-                <i />
-                {champion
-                  ? "Completed"
-                  : live
-                    ? "Match in progress"
-                    : "Community tournament"}
-              </span>
-              <span className="hero-date">{event.dates}</span>
+            <div className="hero-art" aria-hidden="true">
+              <span className="shard shard-a" />
+              <span className="shard shard-b" />
+              <span className="shard shard-c" />
+              <svg className="crescent" viewBox="0 0 100 100">
+                <mask id="crescent-cut">
+                  <rect width="100" height="100" fill="#fff" />
+                  <circle cx="56" cy="42" r="35" fill="#000" />
+                </mask>
+                <circle cx="46" cy="52" r="40" fill="currentColor" mask="url(#crescent-cut)" />
+                <polygon
+                  points={STAR}
+                  fill="currentColor"
+                  transform="translate(70 26) scale(12) rotate(40)"
+                />
+              </svg>
             </div>
-            <h1 id="event-title">{event.title}</h1>
-            <p className="hero-sub">
-              <Flag /> VALORANT 2v2 Skirmish
-            </p>
-          </div>
-          <dl className="event-meta">
-            <div>
-              <dt>Format</dt>
-              <dd>Single elimination</dd>
+            <div className="event-hero-content">
+              <div className="hero-tags">
+                <span
+                  className={`status ${live ? "is-live" : champion ? "is-done" : ""}`}
+                >
+                  <i />
+                  {champion
+                    ? "Completed"
+                    : live
+                      ? "Match in progress"
+                      : "Community tournament"}
+                </span>
+                <span className="hero-date">{event.dates}</span>
+              </div>
+              <h1 id="event-title">{event.title}</h1>
+              <p className="hero-sub">
+                <Flag /> VALORANT 2v2 Skirmish
+              </p>
             </div>
-            <div>
-              <dt>Teams</dt>
-              <dd>
-                <b>{confirmed}</b> registered
-              </dd>
-            </div>
-            <div>
-              <dt>Server</dt>
-              <dd>{event.server}</dd>
-            </div>
-            <div className="prize">
-              <dt>Prize pool</dt>
-              <dd>{event.prize}</dd>
-            </div>
-            <div>
-              <dt>Rules</dt>
-              <dd>Everything is allowed</dd>
-            </div>
-          </dl>
-        </section>
-        <div className="event-tabs-wrap">
-          <div
-            className="event-tabs"
-            role="tablist"
-            aria-label="Tournament information"
-          >
-            {tabs.map((tab) => (
-              <button
-                key={tab}
-                role="tab"
-                id={`tab-${tab}`}
-                aria-controls="event-content"
-                aria-selected={activeTab === tab}
-                tabIndex={activeTab === tab ? 0 : -1}
-                onClick={() => selectTab(tab)}
-                onKeyDown={handleTabKey}
-              >
-                {tab}
-                {tab === "Teams" && <span className="count">{confirmed}</span>}
-              </button>
-            ))}
-          </div>
-          <span
-            className={`sync-label ${connected ? "" : "offline"}`}
-            role="status"
-          >
-            <i aria-hidden="true" />
-            {connected ? "Live updates" : "Live updates interrupted"}
-          </span>
-        </div>
-        {champion && (
+            <dl className="event-meta">
+              <div>
+                <dt>Format</dt>
+                <dd>Single elimination</dd>
+              </div>
+              <div>
+                <dt>Teams</dt>
+                <dd>
+                  <b>{confirmed}</b> registered
+                </dd>
+              </div>
+              <div>
+                <dt>Server</dt>
+                <dd>{event.server}</dd>
+              </div>
+              <div className="prize">
+                <dt>Prize pool</dt>
+                <dd>{event.prize}</dd>
+              </div>
+              <div>
+                <dt>Rules</dt>
+                <dd>Everything is allowed</dd>
+              </div>
+            </dl>
+          </section>
+        ) : (
+          <header className="page-head">
+            <h1>{pageTitle}</h1>
+            <span>
+              {event.title} · {event.dates}
+            </span>
+          </header>
+        )}
+        {champion && view !== "bracket" && (
           <div className="champion-banner">
             <span className="champion-label">Tournament winner</span>
             <strong>{event.teams[champion - 1]}</strong>
           </div>
         )}
-        <div className="content-layout">
-          <Sidebar
-            event={event}
-            fixtures={fixtures}
-            stages={stages}
-            champion={champion}
-            confirmed={confirmed}
-            onOpen={selectTab}
-          />
-          <section
-            className="main-panel"
-            id="event-content"
-            role="tabpanel"
-            aria-labelledby={`tab-${activeTab}`}
-            tabIndex={0}
-          >
-            <div className="panel-enter" key={activeTab}>
-              {(activeTab === "Overview" || activeTab === "Matches") && (
-                <>
-                  <div className="section-title">
-                    <h2>
-                      {activeTab === "Overview" ? "Match schedule" : "Matches"}
-                    </h2>
-                  </div>
-                  <div className="match-toolbar">
-                    <div className="filter-buttons" role="group" aria-label="Match status">
-                      {["Upcoming", "Results"].map((filter) => (
-                        <button
-                          key={filter}
-                          aria-pressed={matchFilter === filter}
-                          onClick={() => setMatchFilter(filter)}
-                        >
-                          {filter}
-                        </button>
-                      ))}
-                    </div>
-                    {activeTab === "Matches" ? (
-                      <select
-                        aria-label="Filter by stage"
-                        value={stage}
-                        onChange={(event) => setStage(event.target.value)}
-                      >
-                        <option>All stages</option>
-                        {stages.map((name) => (
-                          <option key={name}>{name}</option>
-                        ))}
-                      </select>
-                    ) : (
-                      <span className="toolbar-note">{event.dates}</span>
+        {view === "bracket" ? (
+          <section className="bracket-page" id="event-content" aria-label="Playoff bracket">
+            <BracketStage fixtures={fixtures} stages={stages} flashes={flashes} />
+          </section>
+        ) : (
+          <div className="content-layout">
+            <Sidebar
+              event={event}
+              fixtures={fixtures}
+              stages={stages}
+              champion={champion}
+              confirmed={confirmed}
+            />
+            <section className="main-panel" id="event-content" tabIndex={-1}>
+              <div className="panel-enter">
+                {(view === "overview" || view === "matches") && (
+                  <>
+                    {view === "overview" && (
+                      <div className="section-title">
+                        <h2>Match schedule</h2>
+                      </div>
                     )}
-                  </div>
-                  {visibleMatches.length === 0 ? (
-                    <div className="empty-state">
-                      <h3>
-                        {matchFilter === "Results"
-                          ? "No results yet"
-                          : "No upcoming matches"}
-                      </h3>
-                      <p>
-                        {matchFilter === "Results"
-                          ? "Finished matches show up here as soon as an admin enters the score."
-                          : "Nothing is scheduled right now. Played matches are under Results."}
-                      </p>
+                  <div className="match-toolbar">
+                      <div className="filter-buttons" role="group" aria-label="Match status">
+                        {["Upcoming", "Results"].map((filter) => (
+                          <button
+                            key={filter}
+                            aria-pressed={matchFilter === filter}
+                            onClick={() => setMatchFilter(filter)}
+                          >
+                            {filter}
+                          </button>
+                        ))}
+                      </div>
+                      {view === "matches" ? (
+                        <select
+                          aria-label="Filter by stage"
+                          value={stage}
+                          onChange={(event) => setStage(event.target.value)}
+                        >
+                          <option>All stages</option>
+                          {stages.map((name) => (
+                            <option key={name}>{name}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="toolbar-note">{event.dates}</span>
+                      )}
                     </div>
-                  ) : (
-                    <>
-                      <div className="match-list">
-                        {shownMatches.map((match) => {
-                          const open = expandedMatch === match.id;
-                          return (
-                            <div className="match-entry" key={match.id}>
-                              <button
-                                className={`match-row status-row-${match.status}`}
-                                aria-expanded={open}
-                                aria-controls={`detail-${match.id}`}
-                                onClick={() =>
-                                  setExpandedMatch(open ? null : match.id)
-                                }
-                              >
-                                <span className="match-time">
-                                  {match.scheduled || "TBA"}
-                                  <small>{match.format === "BO3" ? "Bo3" : "Bo1"}</small>
-                                </span>
-                                <span className="match-teams">
-                                  {match.slots.map((slot, index) => (
-                                    <span
-                                      className={`match-side ${
-                                        match.winner && match.winner === slot
-                                          ? "winner"
-                                          : match.winner
-                                            ? "loser"
-                                            : ""
-                                      }`}
-                                      key={index}
-                                    >
-                                      <Team slot={slot} compact />
-                                      <Score
-                                        match={match}
-                                        index={index}
-                                        flash={flashes[match.id]}
-                                      />
-                                    </span>
-                                  ))}
-                                </span>
-                                <span className="match-stage">
-                                  {match.stage}
-                                  <small>{match.id}</small>
-                                </span>
-                                <span className={`pill status-${match.status}`}>
-                                  {statusLabel(match)}
-                                </span>
-                                <span className="expand-icon" aria-hidden="true" />
-                              </button>
-                              {open && (
-                                <div
-                                  className="match-detail"
-                                  id={`detail-${match.id}`}
+                    {visibleMatches.length === 0 ? (
+                      <div className="empty-state">
+                        <h3>
+                          {matchFilter === "Results"
+                            ? "No results yet"
+                            : "No upcoming matches"}
+                        </h3>
+                        <p>
+                          {matchFilter === "Results"
+                            ? "Finished matches show up here as soon as an admin enters the score."
+                            : "Nothing is scheduled right now. Played matches are under Results."}
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="match-list">
+                          {shownMatches.map((match) => {
+                            const open = expandedMatch === match.id;
+                            return (
+                              <div className="match-entry" key={match.id}>
+                                <button
+                                  className={`match-row status-row-${match.status}`}
+                                  aria-expanded={open}
+                                  aria-controls={`detail-${match.id}`}
+                                  onClick={() =>
+                                    setExpandedMatch(open ? null : match.id)
+                                  }
                                 >
-                                  <strong>
-                                    {match.id},{" "}
-                                    {match.format === "BO3"
-                                      ? "best of three"
-                                      : "best of one"}
-                                  </strong>
-                                  <p>
-                                    Server: {event.server}. Schedule:{" "}
-                                    {match.scheduled || "to be announced"}.{" "}
-                                    {match.winner
-                                      ? `Winner: ${event.teams[match.winner - 1]}.`
-                                      : "The winner advances once the result is final."}
-                                  </p>
-                                </div>
+                                  <span className="match-time">
+                                    {match.scheduled || "TBA"}
+                                    <small>{match.format === "BO3" ? "Bo3" : "Bo1"}</small>
+                                  </span>
+                                  <span className="match-teams">
+                                    {match.slots.map((slot, index) => (
+                                      <span
+                                        className={`match-side ${
+                                          match.winner && match.winner === slot
+                                            ? "winner"
+                                            : match.winner
+                                              ? "loser"
+                                              : ""
+                                        }`}
+                                        key={index}
+                                      >
+                                        <Team slot={slot} compact />
+                                        <Score
+                                          match={match}
+                                          index={index}
+                                          flash={flashes[match.id]}
+                                        />
+                                      </span>
+                                    ))}
+                                  </span>
+                                  <span className="match-stage">
+                                    {match.stage}
+                                    <small>{match.id}</small>
+                                  </span>
+                                  <span className={`pill status-${match.status}`}>
+                                    {statusLabel(match)}
+                                  </span>
+                                  <span className="expand-icon" aria-hidden="true" />
+                                </button>
+                                {open && (
+                                  <div
+                                    className="match-detail"
+                                    id={`detail-${match.id}`}
+                                  >
+                                    <strong>
+                                      {match.id},{" "}
+                                      {match.format === "BO3"
+                                        ? "best of three"
+                                        : "best of one"}
+                                    </strong>
+                                    <p>
+                                      Server: {event.server}. Schedule:{" "}
+                                      {match.scheduled || "to be announced"}.{" "}
+                                      {match.winner
+                                        ? `Winner: ${event.teams[match.winner - 1]}.`
+                                        : "The winner advances once the result is final."}
+                                    </p>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {view === "overview" && (
+                          <Link className="view-all" href="/matches">
+                            View all matches
+                          </Link>
+                        )}
+                      </>
+                    )}
+                    {view === "overview" && (
+                    <div className="overview-about">
+                          <div className="section-title">
+                            <h2>Event information</h2>
+                          </div>
+                          <p>
+                            A 2v2 VALORANT Skirmish for the Paki Gang Discord.
+                            Every registered team plays a single-elimination
+                            bracket, with a best-of-three grand final.
+                          </p>
+                          <ol
+                            className="format-strip"
+                            style={{ "--n": stages.length }}
+                          >
+                            {stages.map((name) => (
+                              <li key={name}>
+                                <span>{name}</span>
+                                <strong>
+                                  Best of {name === "Grand final" ? 3 : 1}
+                                </strong>
+                              </li>
+                            ))}
+                          </ol>
+                          <div className="rules-note">
+                            <h3>Rules</h3>
+                            <p>Everything is allowed.</p>
+                          </div>
+                        </div>
+                      )}
+                  </>
+                )}
+                {view === "teams" && (
+                  <>
+                  {confirmed === 0 ? (
+                      <div className="empty-state">
+                        <h3>No teams yet</h3>
+                        <p>
+                          Teams appear here once they are drawn from the Discord
+                          registrations.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="team-grid">
+                        {event.teams.map((name, index) =>
+                          name ? (
+                            <div className="team-card" key={index}>
+                              <Team slot={index + 1} />
+                              {event.rosters[index].length > 0 ? (
+                                <ul className="public-roster">
+                                  {event.rosters[index].map(
+                                    (player, playerIndex) => (
+                                      <li key={player}>
+                                        <span className="player-name">
+                                          {player}
+                                          {playerIndex === PLAYERS && (
+                                            <small>Sub</small>
+                                          )}
+                                        </span>
+                                        <Rank rank={ranks[rankKey(player)]} />
+                                      </li>
+                                    ),
+                                  )}
+                                </ul>
+                              ) : (
+                                <p className="roster-empty">
+                                  Roster not published yet.
+                                </p>
                               )}
                             </div>
-                          );
-                        })}
+                          ) : null,
+                        )}
                       </div>
-                      {activeTab === "Overview" && (
-                        <button
-                          className="view-all"
-                          onClick={() => {
-                            setStage("All stages");
-                            selectTab("Matches");
-                          }}
-                        >
-                          View all matches
-                        </button>
-                      )}
-                    </>
-                  )}
-                  {activeTab === "Overview" && (
-                    <div className="overview-about">
-                      <div className="section-title">
-                        <h2>Event information</h2>
-                      </div>
-                      <p>
-                        A 2v2 VALORANT Skirmish for the Paki Gang Discord.
-                        Every registered team plays a single-elimination
-                        bracket, with a best-of-three grand final.
-                      </p>
-                      <ol
-                        className="format-strip"
-                        style={{ "--n": stages.length }}
-                      >
-                        {stages.map((name) => (
-                          <li key={name}>
-                            <span>{name}</span>
-                            <strong>
-                              Best of {name === "Grand final" ? 3 : 1}
-                            </strong>
-                          </li>
-                        ))}
-                      </ol>
-                      <div className="rules-note">
-                        <h3>Rules</h3>
-                        <p>Everything is allowed.</p>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-              {activeTab === "Bracket" && (
-                <>
-                  <div className="section-title">
-                    <h2>Playoff bracket</h2>
-                    <span>Select a team to trace its run · Scroll for later rounds</span>
-                  </div>
-                  <a className="skip-link" href="#after-bracket">Skip bracket</a>
-                  <Bracket fixtures={fixtures} stages={stages} flashes={flashes} />
-                  <div id="after-bracket" tabIndex={-1} />
-                </>
-              )}
-              {activeTab === "Teams" && (
-                <>
-                  <div className="section-title">
-                    <h2>Participating teams</h2>
-                    <span>
-                      {confirmed} team{confirmed === 1 ? "" : "s"}
-                    </span>
-                  </div>
-                  {confirmed === 0 ? (
-                    <div className="empty-state">
-                      <h3>No teams yet</h3>
-                      <p>
-                        Teams appear here once they are drawn from the Discord
-                        registrations.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="team-grid">
-                      {event.teams.map((name, index) =>
-                        name ? (
-                          <div className="team-card" key={index}>
-                            <Team slot={index + 1} />
-                            {event.rosters[index].length > 0 ? (
-                              <ul className="public-roster">
-                                {event.rosters[index].map(
-                                  (player, playerIndex) => (
-                                    <li key={player}>
-                                      <span className="player-name">
-                                        {player}
-                                        {playerIndex === PLAYERS && (
-                                          <small>Sub</small>
-                                        )}
-                                      </span>
-                                      <Rank rank={ranks[rankKey(player)]} />
-                                    </li>
-                                  ),
-                                )}
-                              </ul>
-                            ) : (
-                              <p className="roster-empty">
-                                Roster not published yet.
-                              </p>
-                            )}
-                          </div>
-                        ) : null,
-                      )}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          </section>
-        </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </section>
+          </div>
+        )}
       </main>
+      {view !== "bracket" && (
       <footer className="footer">
         <div className="site-container">
-          <a href="#" className="footer-logo">
+          <Link href="/" className="footer-logo">
             Paki Gang<span> / VALORANT</span>
-          </a>
+          </Link>
           <span>Independent community tournament</span>
         </div>
       </footer>
+      )}
       <SecretCorner />
     </TeamContext.Provider>
   );

@@ -324,6 +324,12 @@ Sub${index}#TEST`,
   // Rank fetching is admin-only and explains a missing API key.
   assert.match(await callAction("refreshRanks", [0], false), /Admin access required/);
   assert.match(await callAction("refreshRanks", [0]), /HENRIK_API_KEY/);
+  // Each section is its own page, and the menu marks the current one.
+  for (const [path, label] of [["/matches", "Matches"], ["/bracket", "Bracket"], ["/teams", "Teams"]]) {
+    const page = await request(path, {}, false);
+    assert.equal(page.status, 200, path);
+    assert.match(await page.text(), new RegExp(`aria-current="page"[^>]*>${label}`));
+  }
   // The hidden market page loads without Explorant set up and stays unindexed.
   const revv = await request("/revv");
   assert.equal(revv.status, 200);
