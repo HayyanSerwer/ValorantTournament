@@ -61,24 +61,6 @@ const TIER_COLORS = {
   ultra: "#fad663",
 };
 
-const ROASTS = [
-  "Riot looked at revv and thought: this.",
-  "Not even the bots would buy this.",
-  "Bundle leftovers, served fresh daily.",
-  "Skin of the day, regret of the year.",
-  "Peak \"I'll just save my VP\" energy.",
-  "The algorithm knows. The algorithm is laughing.",
-  "Would look great on a gun that never hits.",
-];
-
-// Same line for the same skin all day, a new mix tomorrow.
-function roast(skin, day) {
-  if (/\bclassic\b/i.test(skin.name)) return "A Classic. In the shop. On purpose.";
-  let hash = day;
-  for (const char of skin.name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return ROASTS[hash % ROASTS.length];
-}
-
 const vp = (value) => (value === null ? "?" : value.toLocaleString("en-US"));
 
 function untilReset(now) {
@@ -91,7 +73,6 @@ export default async function RevvPage() {
   const { saved, problem } = await loadStore();
   const store = saved.store;
   const now = Date.now();
-  const day = Math.floor(now / 86400000);
   const total = store?.daily.reduce((sum, skin) => sum + (skin.price || 0), 0) ?? 0;
   return (
     <main className={styles.page}>
@@ -116,8 +97,8 @@ export default async function RevvPage() {
           <LaughButton />
         </div>
         <p>
-          {store?.player || "revvness"}&apos;s daily VALORANT shop. New disappointment
-          every day at 05:00 PKT, next one in {untilReset(now)}.
+          {store?.player || "revvness"}&apos;s daily VALORANT shop. Resets at 05:00
+          PKT, next in {untilReset(now)}.
         </p>
       </header>
 
@@ -145,7 +126,6 @@ export default async function RevvPage() {
                       {skin.tier || "Skin"}
                     </span>
                     <h2>{skin.name}</h2>
-                    <p className={styles.roast}>{roast(skin, day)}</p>
                   </div>
                   <span className={styles.price}>
                     {vp(skin.price)} <small>VP</small>
@@ -155,7 +135,7 @@ export default async function RevvPage() {
             })}
           </ul>
           <p className={styles.total}>
-            Whole shop: <strong>{vp(total)} VP</strong>. Taste not included.
+            Whole shop: <strong>{vp(total)} VP</strong>
           </p>
           <p className={styles.stamp}>
             Updated{" "}
@@ -170,7 +150,7 @@ export default async function RevvPage() {
           </p>
         </>
       ) : (
-        <p className={styles.empty}>No market loaded yet. Revv got lucky today.</p>
+        <p className={styles.empty}>No market loaded yet.</p>
       )}
     </main>
   );

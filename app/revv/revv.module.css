@@ -168,12 +168,6 @@
   font-size: 19px;
   line-height: 1.2;
 }
-.roast {
-  margin: 0;
-  font-size: 14px;
-  font-style: italic;
-  color: var(--muted);
-}
 .price {
   position: absolute;
   top: 10px;
