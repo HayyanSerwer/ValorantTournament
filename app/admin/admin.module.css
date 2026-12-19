@@ -158,6 +158,10 @@
   border-left: 3px solid var(--admin-amber);
   font-size: 13px;
 }
+.warnBar {
+  position: static;
+  border-left-color: var(--red);
+}
 .seedBar > div {
   flex: 1;
 }

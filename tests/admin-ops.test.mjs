@@ -8,7 +8,9 @@ import {
   updateMatch,
 } from "../lib/bracket.mjs";
 import {
+  balanceByes,
   clearedResults,
+  emptyPairs,
   identityOrder,
   parseOrder,
   randomDraw,
@@ -294,4 +296,39 @@ test("one team alone is never crowned by byes", () => {
     replaceTeams(populated(), randomDraw([{ name: "Solo", roster: [] }])),
   );
   assert.equal(resolveBracket(event).at(-1).winner, null);
+});
+
+test("balanceByes fills empty first-round matches from full ones", () => {
+  // The live case: 29 teams in 32 seeds, seeds 14, 23 and 24 empty.
+  const entries = Array.from({ length: 32 }, (_, i) => ({
+    name: [14, 23, 24].includes(i + 1) ? "" : `T${i + 1}`,
+    roster: [],
+  }));
+  const event = validateEvent(replaceTeams(defaultEvent, entries));
+  assert.deepEqual(emptyPairs(event), ["R32-12"]);
+  const next = validateEvent(reseed(event, balanceByes(event.teams)));
+  assert.deepEqual(emptyPairs(next), []);
+  assert.equal(next.teams.filter(Boolean).length, 29);
+  // Only two seeds move: one team into the empty match.
+  const moved = next.teams.filter((name, i) => name !== event.teams[i]);
+  assert.equal(moved.length, 2);
+  // Every first-round match now has at least one team.
+  for (const match of resolveBracket(next).filter((m) => m.round === 0))
+    assert.equal(match.empty, false);
+});
+
+test("balanceByes leaves a correct bracket alone and stops when it cannot fix", () => {
+  const draw = validateEvent(
+    replaceTeams(
+      defaultEvent,
+      randomDraw(Array.from({ length: 11 }, (_, i) => ({ name: `D${i}`, roster: [] }))),
+    ),
+  );
+  assert.deepEqual(emptyPairs(draw), []);
+  assert.deepEqual(balanceByes(draw.teams), identityOrder(16));
+  // Two teams in eight seeds: at most two matches can be filled.
+  const sparse = ["A", "B", "", "", "", "", "", ""];
+  const order = balanceByes(sparse);
+  assert.deepEqual(new Set(order).size, 8);
+  assert.deepEqual(order.slice(0, 2).map((i) => sparse[i]).filter(Boolean).length, 1);
 });

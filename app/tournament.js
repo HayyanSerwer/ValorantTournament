@@ -33,13 +33,13 @@ const statusLabel = (match) =>
       ? "Live"
       : "Final";
 
-function Team({ slot, compact = false }) {
+function Team({ slot, compact = false, empty = false }) {
   const teams = useContext(TeamContext);
   if (slot === null)
     return (
       <span className={`team ${compact ? "compact" : ""} is-bye`}>
         <span className="team-emblem" />
-        <span className="team-name">Bye</span>
+        <span className="team-name">{empty ? "No team" : "Bye"}</span>
       </span>
     );
   const numbered = typeof slot === "number";
@@ -121,13 +121,13 @@ function Bracket({ fixtures, stages, flashes }) {
                   <div
                     className={`bracket-match ${match.winner ? "decided" : ""} ${
                       match.status === "live" ? "is-live" : ""
-                    }`}
+                    } ${match.empty ? "is-empty" : ""}`}
                     key={match.id}
                   >
                     <div className="bracket-match-label">
                       {match.id}
                       <span className={`pill status-${match.status}`}>
-                        {match.bye ? "Bye" : match.empty ? "-" : statusLabel(match)}
+                        {match.bye ? "Bye" : match.empty ? "Empty" : statusLabel(match)}
                       </span>
                     </div>
                     {match.slots.map((slot, scoreIndex) => {
@@ -152,7 +152,7 @@ function Bracket({ fixtures, stages, flashes }) {
                             setSelected((current) => current === slot ? null : slot);
                           } : undefined}
                         >
-                          <Team slot={slot} compact />
+                          <Team slot={slot} compact empty={match.empty} />
                           <Score
                             match={match}
                             index={scoreIndex}

@@ -942,6 +942,10 @@ code {
   clip-path: none;
 }
 .team.is-tbd .team-name,
+.bracket-match.is-empty {
+  border-style: dashed;
+  opacity: 0.55;
+}
 .team.is-bye .team-name {
   color: var(--faint);
   font-weight: 500;

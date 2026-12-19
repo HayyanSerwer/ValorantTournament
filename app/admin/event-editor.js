@@ -5,7 +5,9 @@ import { refreshRanks, saveEvent } from "./actions";
 import { logout } from "../auth-actions";
 import useLiveEvent from "../use-live-event";
 import {
+  balanceByes,
   clearedResults,
+  emptyPairs,
   identityOrder,
   isIdentityOrder,
   randomDraw,
@@ -50,6 +52,13 @@ export default function EventEditor({ event: initial, username }) {
     () => (draftActive ? clearedResults(snapshot, view) : []),
     [snapshot, view, draftActive],
   );
+  const holes = useMemo(() => emptyPairs(view), [view]);
+  // Applies the bye fix on top of whatever draft is showing.
+  function fixByes() {
+    const fix = balanceByes(view.teams);
+    if (draw) setDraw({ ...draw, seeds: fix.map((from) => draw.seeds[from]) });
+    else setOrder(fix.map((from) => (seedDirty ? order[from] : from)));
+  }
   let drawError = "";
   if (draw)
     try {
@@ -386,6 +395,32 @@ export default function EventEditor({ event: initial, username }) {
                 }
               >
                 {draftCount ? clearLabel : "Save draw"}
+              </button>
+            </div>
+          )}
+          {holes.length > 0 && (
+            <div
+              className={`${styles.seedBar} ${styles.warnBar}`}
+              role="region"
+              aria-label="Empty matches"
+            >
+              <div>
+                <strong>
+                  {holes.length === 1 ? "Empty match" : "Empty matches"}
+                </strong>{" "}
+                <span>
+                  {holes.join(", ")} {holes.length === 1 ? "has" : "have"} no
+                  teams, so the next-round opponent goes through without
+                  playing. Fix byes moves a team from a full match into each
+                  one; you can review it before saving.
+                </span>
+              </div>
+              <button
+                className={styles.primary}
+                disabled={saving}
+                onClick={fixByes}
+              >
+                Fix byes
               </button>
             </div>
           )}
