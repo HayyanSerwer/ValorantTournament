@@ -35,9 +35,14 @@ test("config needs a login and a numeric account", () => {
 test("a saved store goes stale at the next 00:00 UTC", () => {
   const now = Date.parse("2026-12-20T10:00:00Z");
   assert.equal(lastReset(now), Date.parse("2026-12-20T00:00:00Z"));
-  assert.equal(isStale({ fetchedAt: "2026-12-20T00:05:00Z", store: {} }, now), false);
+  assert.equal(isStale({ fetchedAt: "2026-12-20T00:15:00Z", store: {} }, now), false);
   assert.equal(isStale({ fetchedAt: "2026-12-19T23:59:00Z", store: {} }, now), true);
   assert.equal(isStale({ fetchedAt: "", store: null }, now), true);
+  // A copy fetched in the first minutes after reset is fetched once more.
+  const early = { fetchedAt: "2026-12-20T00:01:00Z", store: {} };
+  assert.equal(isStale(early, Date.parse("2026-12-20T00:05:00Z")), false);
+  assert.equal(isStale(early, Date.parse("2026-12-20T00:10:00Z")), true);
+  assert.equal(isStale({ fetchedAt: "2026-12-20T00:10:30Z", store: {} }, now), false);
 });
 
 test("cleanStore keeps only the daily shop and safe icons", () => {

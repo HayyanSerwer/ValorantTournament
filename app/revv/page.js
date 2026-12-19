@@ -8,6 +8,7 @@ import {
   isStale,
   nextReset,
 } from "../../lib/revv-store.mjs";
+import Countdown from "./countdown";
 import LaughButton from "./laugh-button";
 import styles from "./revv.module.css";
 
@@ -63,12 +64,6 @@ const TIER_COLORS = {
 
 const vp = (value) => (value === null ? "?" : value.toLocaleString("en-US"));
 
-function untilReset(now) {
-  const minutes = Math.max(0, Math.round((nextReset(now) - now) / 60000));
-  const hours = Math.floor(minutes / 60);
-  return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
-}
-
 export default async function RevvPage() {
   const { saved, problem } = await loadStore();
   const store = saved.store;
@@ -98,7 +93,7 @@ export default async function RevvPage() {
         </div>
         <p>
           {store?.player || "revvness"}&apos;s daily VALORANT shop. Resets at 05:00
-          PKT, next in {untilReset(now)}.
+          PKT, next in <Countdown until={nextReset(now)} />.
         </p>
       </header>
 
