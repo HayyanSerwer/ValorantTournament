@@ -101,4 +101,5 @@ test("batches walk the roster and merged ranks drop removed players", async () =
   assert.deepEqual(Object.keys(saved.players).sort(), ["a#111", "b#222"]);
   assert.throws(() => rankConfig({}), /HENRIK_API_KEY/);
   assert.deepEqual(rankConfig({ HENRIK_API_KEY: "k" }), { apiKey: "k", region: "ap" });
+  assert.deepEqual(rankConfig({ HENRIKDEV_API_KEY: "d" }), { apiKey: "d", region: "ap" });
 });

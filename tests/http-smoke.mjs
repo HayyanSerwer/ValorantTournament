@@ -38,6 +38,7 @@ const server = spawn(
       DISCORD_CHANNEL_ID: "not-a-channel",
       // Never call the real rank API from tests.
       HENRIK_API_KEY: "",
+      HENRIKDEV_API_KEY: "",
       // Use the temporary file store, never a real Redis database.
       KV_REST_API_URL: "",
       DATABASE_URL: "",
