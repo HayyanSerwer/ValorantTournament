@@ -645,6 +645,10 @@ export default function Home({
   const pageTitle = { matches: "Matches", bracket: "Bracket", teams: "Teams" }[view];
   return (
     <TeamContext.Provider value={teamContext}>
+      {/* One wrapper element: Next.js measures a page's top-level elements to
+          decide where to scroll after navigation, and the off-screen skip link
+          on its own made it jump to the bottom. */}
+      <div className="page-shell">
       <a className="skip-link" href="#event-content">
         Skip to content
       </a>
@@ -1030,6 +1034,7 @@ export default function Home({
       </footer>
       )}
       <SecretCorner />
+      </div>
     </TeamContext.Provider>
   );
 }
