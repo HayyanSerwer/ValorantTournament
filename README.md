@@ -1,4 +1,4 @@
-# Paki Gang: Community Clash
+# Paki Gang Tournament V3
 
 A public VALORANT tournament hub with private administrator accounts, teams and player rosters, match scores, and an automatically advancing eight-team bracket.
 
@@ -25,11 +25,11 @@ Passwords use salted scrypt hashes. Sessions expire after eight hours. Login att
 The admin page (`/admin`) is one bracket view with a side panel.
 
 - **Seeding:** drag a team by its ⠿ handle onto any quarterfinal seed to swap them (or click ⠿, then click the target seed; Esc cancels; works with keyboard and touch). Members always move with their team. Moves are a draft until you press **Save seeding**; the bar lists exactly which results the new seeding clears. A quarterfinal keeps its result when it still has the same two teams (sides swapped only); otherwise that quarterfinal and its later rounds reset. Schedules stay with the match. Semifinal and final slots fill from results only and cannot be dragged into.
-- **Teams & members:** click a team (or **+ Add team**) to rename it and add/remove up to five players plus one substitute (Enter adds; pasting several lines adds each). Renaming or member edits keep results; **Remove team** shows which results it clears before confirming. Player names / Riot IDs are public.
+- **Teams & members:** click a team (or **+ Add team**) to rename it and add/remove up to two players plus one substitute (Enter adds; pasting several lines adds each). Renaming or member edits keep results; **Remove team** shows which results it clears before confirming. Player names / Riot IDs are public.
 - **Matches:** click a match header to set map wins (steppers or one-click final results), status, and time. BO1 finishes 1–0; the BO3 final 2–0 or 2–1. Completed results advance winners; if a correction changes a winner, the save button names the later results it clears.
 - **Event details:** shown in the side panel whenever no match or team is open.
 - The header shows *All changes live*, *Unsaved changes*, *Saving…*, or *Offline*. With nothing unsaved, changes from other admins load automatically; with a draft open you are offered **Load latest** instead, and stale saves are rejected server-side. Leaving the page with unsaved edits asks first.
-- Public pages poll every two seconds (unchanged polls return an empty 204, and polling pauses in background tabs). Public roster drafts remain local to the visitor's browser.
+- Public pages poll every two seconds (unchanged polls return an empty 204, and polling pauses in background tabs).
 
 ## Discord registration import
 

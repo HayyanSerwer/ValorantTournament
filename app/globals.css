@@ -1,4 +1,4 @@
-/* Paki Gang: Community Clash
+/* Paki Gang Tournament V3
    One stylesheet, one token set. Slate match-list look, sharp corners,
    red for the event, green for winners. Motion uses transform and opacity
    only and switches off with prefers-reduced-motion. */
@@ -45,7 +45,6 @@ body {
 }
 button,
 input,
-textarea,
 select {
   font: inherit;
   color: inherit;
@@ -126,17 +125,8 @@ code {
 .brand-name {
   font-family: var(--display);
   font-weight: 700;
-  font-size: 17px;
-  line-height: 1.05;
-}
-.brand-name small {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--body);
-  font-weight: 500;
-  font-size: 12px;
-  color: var(--faint);
+  font-size: 19px;
+  line-height: 1;
 }
 .header-inner nav {
   display: flex;
@@ -174,8 +164,6 @@ code {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding-left: 14px;
-  border-left: 1px solid var(--line);
 }
 .account-link {
   display: inline-flex;
@@ -223,18 +211,6 @@ code {
   stroke: currentColor;
   stroke-width: 1.7;
   stroke-linecap: square;
-}
-.header-register {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text);
-  border: 1px solid var(--line-strong);
-  padding: 8px 14px;
-  white-space: nowrap;
-}
-.header-register:hover {
-  background: var(--surface-raised);
-  border-color: var(--muted);
 }
 
 .breadcrumb {
@@ -409,9 +385,6 @@ code {
 .event-meta .prize dd {
   color: var(--amber);
 }
-.event-meta .button {
-  margin: auto 22px auto auto;
-}
 
 /* ---------- Buttons ---------- */
 .button {
@@ -543,16 +516,15 @@ code {
   text-transform: uppercase;
 }
 
-/* ---------- Three-column body ---------- */
+/* ---------- Two-column body ---------- */
 .content-layout {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr) 260px;
-  gap: 24px;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 32px;
   align-items: start;
   padding: 22px 0 64px;
 }
-.left-sidebar,
-.right-sidebar {
+.left-sidebar {
   position: sticky;
   top: 64px;
 }
@@ -1116,52 +1088,6 @@ code {
   border-left: 3px solid var(--amber);
 }
 
-/* ---------- Rules ---------- */
-.rules-list {
-  border: 1px solid var(--line);
-  background: var(--surface);
-}
-.rules-list details + details {
-  border-top: 1px solid var(--line);
-}
-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 15px 18px;
-  cursor: pointer;
-  list-style: none;
-  font-size: 15px;
-  font-weight: 600;
-}
-summary::-webkit-details-marker {
-  display: none;
-}
-summary::after {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-right: 2px solid var(--faint);
-  border-bottom: 2px solid var(--faint);
-  transform: rotate(45deg);
-  transition: transform 0.2s var(--ease-out);
-}
-details[open] > summary::after {
-  transform: rotate(225deg);
-}
-summary:hover {
-  background: var(--surface-raised);
-}
-.rules-list p {
-  margin: 0;
-  padding: 0 18px 16px;
-  max-width: 72ch;
-  font-size: 15px;
-  color: var(--muted);
-  animation: rise 0.22s var(--ease-out) both;
-}
-
 /* ---------- Bracket ---------- */
 .bracket-scroll {
   overflow-x: auto;
@@ -1298,54 +1224,6 @@ summary:hover {
   box-shadow: inset 3px 0 0 var(--red);
 }
 
-/* ---------- Right sidebar ---------- */
-.info-box {
-  padding: 16px;
-  margin-bottom: 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-}
-.box-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--red);
-  margin-bottom: 6px;
-}
-.info-box h3 {
-  font-size: 17px;
-  line-height: 1.3;
-  margin-bottom: 6px;
-}
-.info-box p {
-  margin: 0 0 12px;
-  font-size: 14px;
-  color: var(--muted);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.registration-box small {
-  display: block;
-  margin-top: 10px;
-  font-size: 12px;
-  color: var(--faint);
-}
-.quick-info {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 8px 12px;
-  margin: 4px 0 0;
-  padding: 0 4px;
-  font-size: 13px;
-}
-.quick-info dt {
-  color: var(--faint);
-}
-.quick-info dd {
-  margin: 0;
-  text-align: right;
-  color: var(--muted);
-}
-
 /* ---------- Footer ---------- */
 .footer {
   border-top: 1px solid var(--line);
@@ -1377,50 +1255,11 @@ summary:hover {
   color: var(--text);
 }
 
-/* ---------- Dialog & forms ---------- */
-dialog {
-  width: min(480px, calc(100% - 32px));
-  max-height: 90dvh;
-  padding: 24px;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-top: 3px solid var(--red);
-}
-dialog[open] {
-  animation: dialog-in 0.24s var(--ease-out);
-}
-dialog::backdrop {
-  background: #0c0f12cc;
-}
-.dialog-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
+/* ---------- Forms (sign-in) ---------- */
 .eyebrow {
   font-size: 13px;
   font-weight: 600;
   color: var(--red);
-}
-.close-button {
-  font-size: 26px;
-  line-height: 1;
-  color: var(--muted);
-}
-.close-button:hover {
-  color: var(--text);
-}
-dialog h2 {
-  margin-top: 8px;
-  font-family: var(--display);
-  font-size: 24px;
-  text-transform: uppercase;
-}
-.form-intro {
-  font-size: 14px;
-  color: var(--muted);
 }
 form label {
   display: block;
@@ -1432,8 +1271,7 @@ form label > span {
   font-weight: 500;
   color: var(--faint);
 }
-input,
-textarea {
+input {
   display: block;
   width: 100%;
   margin-top: 6px;
@@ -1444,13 +1282,8 @@ textarea {
   border: 1px solid var(--line-strong);
   border-radius: 0;
 }
-input:focus,
-textarea:focus {
+input:focus {
   border-color: var(--red);
-}
-textarea {
-  resize: vertical;
-  line-height: 1.6;
 }
 form .button {
   width: 100%;
@@ -1462,13 +1295,6 @@ form .button {
 }
 .form-message.error {
   color: #ff8a94;
-}
-.delete-draft {
-  display: block;
-  margin: 14px auto 0;
-  font-size: 13px;
-  color: var(--muted);
-  text-decoration: underline;
 }
 
 /* ---------- Sign-in / account pages ---------- */
@@ -1547,12 +1373,6 @@ form .button {
     background-color: #e7b65233;
   }
 }
-@keyframes dialog-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.98);
-  }
-}
 @keyframes shard-in {
   from {
     transform: translateX(140px) skewX(-24deg);
@@ -1597,8 +1417,8 @@ form .button {
 /* ---------- Responsive ---------- */
 @media (max-width: 1180px) {
   .content-layout {
-    grid-template-columns: 170px minmax(0, 1fr) 230px;
-    gap: 18px;
+    grid-template-columns: 180px minmax(0, 1fr);
+    gap: 22px;
   }
   .match-stage {
     display: none;
@@ -1614,28 +1434,11 @@ form .button {
   .left-sidebar {
     display: none;
   }
-  .right-sidebar {
-    position: static;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-  .info-box {
-    margin: 0;
-  }
-  .quick-info {
-    display: none;
-  }
   .event-meta {
     flex-wrap: wrap;
   }
   .event-meta > div {
     flex: 1 1 140px;
-  }
-  .event-meta .button {
-    flex: 1 1 100%;
-    margin: 0;
-    clip-path: none;
   }
   .header-inner {
     gap: 28px;
@@ -1649,16 +1452,9 @@ form .button {
   .header-inner {
     gap: 16px;
   }
-  .brand-name small {
-    display: none;
-  }
   /* The tabs below the hero already cover these links on phones. */
-  .header-inner nav,
-  .header-register {
+  .header-inner nav {
     display: none;
-  }
-  .header-account {
-    padding-left: 10px;
   }
   .account-link.quiet {
     font-size: 13px;
@@ -1694,9 +1490,6 @@ form .button {
   }
   .sync-label {
     display: none;
-  }
-  .right-sidebar {
-    grid-template-columns: 1fr;
   }
   .match-row {
     gap: 10px;

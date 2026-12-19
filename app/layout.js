@@ -17,7 +17,7 @@ const display = Chakra_Petch({
 });
 
 export const metadata = {
-  title: "Paki Gang | Community Clash",
+  title: "Paki Gang Tournament V3",
   description:
     "Tournament schedules, match information, teams, and playoff brackets for the Paki Gang VALORANT community.",
 };

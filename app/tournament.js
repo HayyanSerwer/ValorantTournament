@@ -3,35 +3,13 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { logout } from "./auth-actions";
-import RegistrationDialog from "./registration-dialog";
 import useLiveEvent from "./use-live-event";
 import { resolveBracket } from "../lib/bracket.mjs";
+import { PLAYERS } from "../lib/format.mjs";
 
 const TeamContext = createContext([]);
-const tabs = ["Overview", "Matches", "Bracket", "Teams", "Rules"];
+const tabs = ["Overview", "Matches", "Bracket", "Teams"];
 const stages = ["Quarterfinals", "Semifinals", "Grand final"];
-const rules = [
-  [
-    "Roster & eligibility",
-    "Five starting players per team and one optional substitute. Players must be members of the Paki Gang Discord. Final eligibility and roster deadlines will be confirmed by the organizers.",
-  ],
-  [
-    "Tournament format",
-    "The proposed format is eight teams in a single-elimination bracket. Quarterfinals and semifinals are best of one. The grand final is best of three.",
-  ],
-  [
-    "Maps & server",
-    "The map pool, veto procedure, and server region will be published before check-in. Captains are responsible for sharing match information with their team.",
-  ],
-  [
-    "Check-in & technical issues",
-    "Match times and check-in deadlines are to be announced. Contact an organizer immediately if a player disconnects or a lobby has technical issues.",
-  ],
-  [
-    "Competitive integrity",
-    "Cheating, account sharing, harassment, and intentional disruption are prohibited. Send match disputes and supporting evidence to an organizer.",
-  ],
-];
 
 const seed = (slot) => String(slot).padStart(2, "0");
 const STAR = "0,-1 0.235,-0.324 0.951,-0.309 0.38,0.124 0.588,0.809 0,0.4 -0.588,0.809 -0.38,0.124 -0.951,-0.309 -0.235,-0.324";
@@ -197,7 +175,6 @@ export default function Home({ event: initialEvent, signedIn, isAdmin }) {
   const live = fixtures.some((match) => match.status === "live");
   const confirmed = event.teams.filter(Boolean).length;
   const [activeTab, setActiveTab] = useState("Overview");
-  const [registrationOpen, setRegistrationOpen] = useState(false);
   const [matchFilter, setMatchFilter] = useState("Upcoming");
   const [stage, setStage] = useState("All stages");
   const [expandedMatch, setExpandedMatch] = useState(null);
@@ -261,9 +238,6 @@ export default function Home({ event: initialEvent, signedIn, isAdmin }) {
             </span>
             <span className="brand-name">
               Paki Gang
-              <small>
-                <Flag /> Pakistan VALORANT community
-              </small>
             </span>
           </a>
           <nav aria-label="Main navigation">
@@ -282,12 +256,6 @@ export default function Home({ event: initialEvent, signedIn, isAdmin }) {
             </a>
           </nav>
           <div className="header-actions">
-            <button
-              className="header-register"
-              onClick={() => setRegistrationOpen(true)}
-            >
-              Team registration
-            </button>
             {signedIn ? (
               <div className="header-account">
                 {isAdmin && (
@@ -358,7 +326,7 @@ export default function Home({ event: initialEvent, signedIn, isAdmin }) {
             </div>
             <h1 id="event-title">{event.title}</h1>
             <p className="hero-sub">
-              <Flag /> Pakistan · VALORANT 5v5 · Season 01
+              <Flag /> VALORANT 2v2 Skirmish
             </p>
           </div>
           <dl className="event-meta">
@@ -380,12 +348,6 @@ export default function Home({ event: initialEvent, signedIn, isAdmin }) {
               <dt>Prize pool</dt>
               <dd>{event.prize}</dd>
             </div>
-            <button
-              className="button primary"
-              onClick={() => setRegistrationOpen(true)}
-            >
-              Create team draft
-            </button>
           </dl>
         </section>
         <div className="event-tabs-wrap">
@@ -434,7 +396,7 @@ export default function Home({ event: initialEvent, signedIn, isAdmin }) {
               <span className="event-badge">PG</span>
               <span>
                 {event.title}
-                <small>Season 01</small>
+                <small>{event.dates}</small>
               </span>
             </button>
             <div className="sidebar-section">
@@ -615,10 +577,9 @@ export default function Home({ event: initialEvent, signedIn, isAdmin }) {
                         <h2>Event information</h2>
                       </div>
                       <p>
-                        A five-versus-five VALORANT tournament for the Paki
-                        Gang Discord community. Eight teams compete in a
-                        single-elimination bracket, with a best-of-three grand
-                        final.
+                        A 2v2 VALORANT Skirmish for the Paki Gang Discord.
+                        Eight teams play a single-elimination bracket, with a
+                        best-of-three grand final.
                       </p>
                       <ol className="format-strip">
                         <li>
@@ -665,7 +626,7 @@ export default function Home({ event: initialEvent, signedIn, isAdmin }) {
                             {event.rosters[index].map((player, playerIndex) => (
                               <li key={player}>
                                 {player}
-                                {playerIndex === 5 && <small>Sub</small>}
+                                {playerIndex === PLAYERS && <small>Sub</small>}
                               </li>
                             ))}
                           </ul>
@@ -681,56 +642,8 @@ export default function Home({ event: initialEvent, signedIn, isAdmin }) {
                   </div>
                 </>
               )}
-              {activeTab === "Rules" && (
-                <>
-                  <div className="section-title">
-                    <h2>Tournament rules</h2>
-                    <span>Draft, may change before registration opens</span>
-                  </div>
-                  <div className="rules-list">
-                    {rules.map(([title, description], index) => (
-                      <details key={title} open={index === 0}>
-                        <summary>{title}</summary>
-                        <p>{description}</p>
-                      </details>
-                    ))}
-                  </div>
-                </>
-              )}
             </div>
           </section>
-          <aside className="right-sidebar">
-            <section className="info-box">
-              <div className="box-title">Organizer notice</div>
-              <h3>{event.announcementTitle}</h3>
-              <p>{event.announcement}</p>
-            </section>
-            <section className="info-box registration-box">
-              <div className="box-title">Team registration</div>
-              <h3>Prepare your roster</h3>
-              <p>
-                Save your team name, captain, and five players as a draft on
-                this device.
-              </p>
-              <button
-                className="button secondary"
-                onClick={() => setRegistrationOpen(true)}
-              >
-                Create a draft
-              </button>
-              <small>
-                Drafts stay in this browser. They are not sent to organizers.
-              </small>
-            </section>
-            <dl className="quick-info">
-              <dt>Game</dt>
-              <dd>VALORANT</dd>
-              <dt>Type</dt>
-              <dd>Community, online</dd>
-              <dt>Organizer</dt>
-              <dd>Paki Gang</dd>
-            </dl>
-          </aside>
         </div>
       </main>
       <footer className="footer">
@@ -739,14 +652,8 @@ export default function Home({ event: initialEvent, signedIn, isAdmin }) {
             Paki Gang<span> / VALORANT</span>
           </a>
           <span>Independent community tournament</span>
-          <a href="#event-content" onClick={() => selectTab("Rules")}>
-            Tournament rules
-          </a>
         </div>
       </footer>
-      {registrationOpen && (
-        <RegistrationDialog onClose={() => setRegistrationOpen(false)} />
-      )}
     </TeamContext.Provider>
   );
 }

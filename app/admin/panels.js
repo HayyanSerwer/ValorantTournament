@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { fixtures, resolveBracket, updateMatch } from "../../lib/bracket.mjs";
+import { PLAYERS, ROSTER_MAX } from "../../lib/format.mjs";
 import { clearedResults, saveTeam } from "../../lib/admin-ops.mjs";
 import { validateEvent } from "../../lib/event-schema.mjs";
 import styles from "./admin.module.css";
@@ -287,11 +288,11 @@ export function TeamPanel({ event, slot, saving, onDirty, onSave, onClose }) {
     if (!names.length) return;
     setDraft({
       ...draft,
-      members: [...draft.members, ...names].slice(0, 6),
+      members: [...draft.members, ...names].slice(0, ROSTER_MAX),
     });
     setEntry("");
   }
-  const full = draft.members.length >= 6;
+  const full = draft.members.length >= ROSTER_MAX;
 
   return (
     <form
@@ -333,11 +334,11 @@ export function TeamPanel({ event, slot, saving, onDirty, onSave, onClose }) {
       <ol className={styles.members}>
         {draft.members.map((member, index) => (
           <li key={index}>
-            <span className={styles.role}>{index < 5 ? index + 1 : "Sub"}</span>
+            <span className={styles.role}>{index < PLAYERS ? index + 1 : "Sub"}</span>
             <input
               value={member}
               maxLength={80}
-              aria-label={index < 5 ? `Player ${index + 1}` : "Substitute"}
+              aria-label={index < PLAYERS ? `Player ${index + 1}` : "Substitute"}
               onChange={(e) => {
                 const members = [...draft.members];
                 members[index] = e.target.value;
@@ -368,7 +369,7 @@ export function TeamPanel({ event, slot, saving, onDirty, onSave, onClose }) {
             disabled={!draft.name.trim()}
             placeholder={
               draft.name.trim()
-                ? draft.members.length >= 5
+                ? draft.members.length >= PLAYERS
                   ? "Substitute Riot ID"
                   : "Riot ID, e.g. Player#TAG"
                 : "Name the team first"
@@ -454,12 +455,13 @@ const detailFields = [
   ["dates", "Dates", 100],
   ["server", "Server", 60],
   ["prize", "Prize pool", 80],
-  ["announcementTitle", "Announcement title", 100],
 ];
+// Still stored (the schema requires them) but no longer shown publicly.
+const hiddenFields = ["announcementTitle", "announcement"];
 
 export function DetailsPanel({ event, saving, onDirty, onSave }) {
   const initial = Object.fromEntries(
-    [...detailFields.map(([key]) => key), "announcement"].map((key) => [
+    [...detailFields.map(([key]) => key), ...hiddenFields].map((key) => [
       key,
       event[key],
     ]),
@@ -480,10 +482,7 @@ export function DetailsPanel({ event, saving, onDirty, onSave }) {
       <div className={styles.fieldGrid}>
         {detailFields.map(([key, label, max]) => (
           <label
-            className={cx(
-              styles.field,
-              key === "announcementTitle" && styles.wide,
-            )}
+            className={styles.field}
             key={key}
           >
             <span>{label}</span>
@@ -495,18 +494,6 @@ export function DetailsPanel({ event, saving, onDirty, onSave }) {
             />
           </label>
         ))}
-        <label className={cx(styles.field, styles.wide)}>
-          <span>Announcement</span>
-          <textarea
-            value={draft.announcement}
-            maxLength={1200}
-            rows={5}
-            required
-            onChange={(e) =>
-              setDraft({ ...draft, announcement: e.target.value })
-            }
-          />
-        </label>
       </div>
       <Footer
         dirty={dirty}
