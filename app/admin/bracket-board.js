@@ -33,6 +33,7 @@ export default function BracketBoard({
   onToggleByes,
   onResize,
   onImport,
+  onFetchRanks,
   onSwap,
   onBeginMove,
   onOpenMatch,
@@ -308,6 +309,15 @@ export default function BracketBoard({
           />
           Empty seeds are byes
         </label>
+        <button
+          type="button"
+          className={styles.ghost}
+          disabled={disabled || moving || !onFetchRanks || filled === 0}
+          onClick={onFetchRanks ?? undefined}
+          title="Look up every player's current competitive rank"
+        >
+          {onFetchRanks ? "Fetch ranks" : "Fetching ranks…"}
+        </button>
         <button
           type="button"
           className={styles.ghost}

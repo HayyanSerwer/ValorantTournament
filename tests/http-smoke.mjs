@@ -36,6 +36,8 @@ const server = spawn(
       // Never contact real Discord from tests, even if .env.local has a token.
       DISCORD_BOT_TOKEN: "smoke-test",
       DISCORD_CHANNEL_ID: "not-a-channel",
+      // Never call the real rank API from tests.
+      HENRIK_API_KEY: "",
       // Use the temporary file store, never a real Redis database.
       KV_REST_API_URL: "",
       DATABASE_URL: "",
@@ -295,6 +297,9 @@ Sub${index}#TEST`,
     /Admin access required/,
   );
   assert.match(await callAction("loadDiscordTeams", []), /"fetchedAt":""/);
+  // Rank fetching is admin-only and explains a missing API key.
+  assert.match(await callAction("refreshRanks", [0], false), /Admin access required/);
+  assert.match(await callAction("refreshRanks", [0]), /HENRIK_API_KEY/);
   assert.match(
     await callAction("saveDiscordChoices", [["not-a-post"], {}]),
     /Invalid team selection/,
@@ -393,7 +398,7 @@ Sub${index}#TEST`,
     /Admin access required/,
   );
   console.log(
-    "HTTP checks passed: public access, protected writes, credential login, admin page, live data, unchanged-poll 204, per-team saves, stale-save rejection, seeding validation, roster-preserving reseeds with targeted result clearing, winner advancement, corrections, Discord import auth/config, saved sign-up list, draws with byes, brackets beyond eight teams, resizing, and session revocation.",
+    "HTTP checks passed: public access, protected writes, credential login, admin page, live data, unchanged-poll 204, per-team saves, stale-save rejection, seeding validation, roster-preserving reseeds with targeted result clearing, winner advancement, corrections, Discord import auth/config, saved sign-up list, rank fetching, draws with byes, brackets beyond eight teams, resizing, and session revocation.",
   );
 } finally {
   const stopped = new Promise((resolve) => server.once("exit", resolve));

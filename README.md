@@ -59,6 +59,16 @@ Setup (once):
 
 Use: **Import from Discord → Fetch registrations**. The fetched list is saved in the database (`registrations.json`), so it is still there after a reload and for other admins. Every new readable ✅ post is ticked; untick teams or fix names, and those choices save automatically. **Fetch again** later picks up new sign-ups, keeps your earlier ticks and name fixes, and drops posts that lost their ✅. Fetching never changes the bracket. When ready, press **Random draw**. The bracket becomes the smallest power of two that seats everyone (5 to 8 teams make 8 seeds, 9 to 16 make 16, up to 64), and empty seeds become **byes**: the draw spreads teams so every first-round match has one, and the lone team advances automatically. The draw appears as a draft on the bracket: drag teams to change who plays whom, **Reshuffle**, or **Cancel**. **Save draw** replaces all seeds and clears existing results. To add teams by hand past the current size, raise **Seeds** in the bracket toolbar first (this clears results; shrinking only works when the removed seeds are empty). Turn byes off with the *Empty seeds are byes* switch while registration is still open. The bot only reads; it never posts and doesn't need to stay online. The token never leaves the server.
 
+## Player ranks
+
+The public **Teams** tab shows each player's current competitive rank with its icon. Ranks come from the unofficial [HenrikDev VALORANT API](https://docs.henrikdev.xyz) (tracker.gg has no public API); icons come from valorant-api.com.
+
+1. Create a free key at https://api.henrikdev.xyz/dashboard (API Keys → Generate New Key).
+2. Set `HENRIK_API_KEY` (and `VALORANT_REGION` if your players are not on Asia-Pacific, the default `ap`) in `.env.local` and in Vercel, then redeploy.
+3. In the admin, press **Fetch ranks**. It looks up every rostered Riot ID a few at a time, waits when the API rate-limits, and saves the results (`ranks.json`). Press it again whenever you want fresh ranks; players no longer on a roster are dropped.
+
+Players whose Riot ID can't be found show "No rank found". Check the spelling of their Riot ID in the team's roster.
+
 ## Storage and deployment
 
 This version supports one persistent Node.js deployment (including multiple workers sharing the same local disk). Data lives in ignored `data/`: `admins.json`, `login-attempts.json`, and `event.json`. Writes use cross-process file locks and atomic replacement. Back up this directory privately. Never place it in `public/` or commit it.

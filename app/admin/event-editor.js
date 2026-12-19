@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { saveEvent } from "./actions";
+import { refreshRanks, saveEvent } from "./actions";
 import { logout } from "../auth-actions";
 import useLiveEvent from "../use-live-event";
 import {
@@ -35,6 +35,7 @@ export default function EventEditor({ event: initial, username }) {
   // A Discord draw is a draft of every seed: { entries, seeds }.
   const [draw, setDraw] = useState(null);
   const [saving, startSaving] = useTransition();
+  const [ranking, setRanking] = useState(false);
 
   // The seeding draft only makes sense for the bracket size it was made for.
   const seedDirty = order.length === size && !isIdentityOrder(order);
@@ -62,11 +63,12 @@ export default function EventEditor({ event: initial, username }) {
     if (behind && !dirty && !saving) setSnapshot(latest);
   }, [behind, dirty, saving, latest]);
 
+  // Progress messages stay up while ranks are being fetched.
   useEffect(() => {
-    if (!result || result.error) return;
+    if (!result || result.error || ranking) return;
     const timer = setTimeout(() => setResult(null), 4000);
     return () => clearTimeout(timer);
-  }, [result]);
+  }, [result, ranking]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -183,6 +185,49 @@ export default function EventEditor({ event: initial, username }) {
     )
       return;
     submit({ kind: "size", size: nextSize });
+  }
+
+  // Looks up every rostered player's rank, a few per request, waiting
+  // whenever the rank API asks us to slow down.
+  async function fetchRanks() {
+    setRanking(true);
+    let cursor = 0;
+    let failed = 0;
+    try {
+      for (;;) {
+        let step;
+        try {
+          step = await refreshRanks(cursor);
+        } catch {
+          step = { error: "Could not reach the server. Try again." };
+        }
+        if (step.error) {
+          setResult({ error: true, message: step.error });
+          return;
+        }
+        failed += step.failed;
+        cursor = step.next;
+        if (step.done) {
+          setResult({
+            error: false,
+            message: `Ranks saved for ${step.total} player${step.total === 1 ? "" : "s"}${
+              failed ? `; ${failed} could not be found` : ""
+            }.`,
+          });
+          return;
+        }
+        setResult({
+          error: false,
+          message: step.retryAfter
+            ? `Fetching ranks: ${cursor}/${step.total}. Waiting ${step.retryAfter}s for the rank API…`
+            : `Fetching ranks: ${cursor}/${step.total}…`,
+        });
+        if (step.retryAfter)
+          await new Promise((done) => setTimeout(done, step.retryAfter * 1000));
+      }
+    } finally {
+      setRanking(false);
+    }
   }
 
   function toggleByes() {
@@ -393,6 +438,7 @@ export default function EventEditor({ event: initial, username }) {
             onToggleByes={draftActive ? null : toggleByes}
             onResize={draftActive ? null : resize}
             onImport={() => openPanel({ type: "discord" })}
+            onFetchRanks={ranking ? null : fetchRanks}
             onSwap={swap}
             onBeginMove={beginMove}
             onOpenMatch={(id) => openPanel({ type: "match", id })}

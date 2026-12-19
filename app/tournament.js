@@ -6,6 +6,7 @@ import { logout } from "./auth-actions";
 import useLiveEvent from "./use-live-event";
 import { resolveBracket, stagesFor } from "../lib/bracket.mjs";
 import { PLAYERS } from "../lib/format.mjs";
+import { rankIcon, rankKey } from "../lib/ranks.mjs";
 
 const TeamContext = createContext([]);
 const tabs = ["Overview", "Matches", "Bracket", "Teams"];
@@ -181,7 +182,37 @@ function useMatchFlashes(fixtures, revision) {
   return flashes;
 }
 
-export default function Home({ event: initialEvent, signedIn, isAdmin }) {
+// A player's saved competitive rank: icon, tier name and RR.
+function Rank({ rank }) {
+  if (!rank || rank.error)
+    return <span className="rank none">{rank ? "No rank found" : ""}</span>;
+  const label = (rank.tier === 0 ? "Unranked" : rank.name)
+    .toLowerCase()
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return (
+    <span className="rank">
+      <img
+        src={rankIcon(rank.tier)}
+        alt=""
+        width={24}
+        height={24}
+        loading="lazy"
+        decoding="async"
+      />
+      <span>
+        {label}
+        {rank.tier > 0 && rank.rr !== null && <small>{rank.rr} RR</small>}
+      </span>
+    </span>
+  );
+}
+
+export default function Home({
+  event: initialEvent,
+  ranks = {},
+  signedIn,
+  isAdmin,
+}) {
   const { event, connected } = useLiveEvent(initialEvent);
   const fixtures = resolveBracket(event);
   const stages = stagesFor(event.teams.length);
@@ -670,10 +701,13 @@ export default function Home({ event: initialEvent, signedIn, isAdmin }) {
                                 {event.rosters[index].map(
                                   (player, playerIndex) => (
                                     <li key={player}>
-                                      {player}
-                                      {playerIndex === PLAYERS && (
-                                        <small>Sub</small>
-                                      )}
+                                      <span className="player-name">
+                                        {player}
+                                        {playerIndex === PLAYERS && (
+                                          <small>Sub</small>
+                                        )}
+                                      </span>
+                                      <Rank rank={ranks[rankKey(player)]} />
                                     </li>
                                   ),
                                 )}

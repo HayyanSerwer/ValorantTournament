@@ -1,13 +1,21 @@
 "use server";
 import { getSession } from "../../auth";
 import { isAdminSession } from "../../lib/admin-policy";
-import { mutateEvent } from "../../lib/event-store";
+import { mutateEvent, readEvent } from "../../lib/event-store";
 import { readJson, updateJson } from "../../lib/json-store.mjs";
 import {
   applyChoices,
   emptyRegistrations,
   mergeFetch,
 } from "../../lib/registrations.mjs";
+import {
+  RankConfigError,
+  emptyRanks,
+  mergeRanks,
+  rankBatch,
+  rankConfig,
+  rosterIds,
+} from "../../lib/ranks.mjs";
 import { updateMatch } from "../../lib/bracket.mjs";
 import {
   parseOrder,
@@ -158,5 +166,37 @@ export async function saveDiscordChoices(selected, names) {
     return { ok: true };
   } catch (error) {
     return { error: error.message || "Could not save your choices." };
+  }
+}
+
+/**
+ * Fetches competitive ranks for the next few rostered players and saves them.
+ * The admin page calls this repeatedly, passing back `next`, until `done`.
+ */
+export async function refreshRanks(cursor) {
+  if (!isAdminSession(await getSession()))
+    return { error: "Admin access required. Please sign in again." };
+  try {
+    const config = rankConfig();
+    const ids = rosterIds(await readEvent());
+    const start = Number.isInteger(cursor) && cursor >= 0 ? cursor : 0;
+    const result = await rankBatch(ids, start, config);
+    await updateJson("ranks.json", emptyRanks, (saved) =>
+      mergeRanks(saved, result.updates, ids, new Date().toISOString()),
+    );
+    return {
+      next: result.next,
+      total: result.total,
+      done: result.done,
+      retryAfter: result.retryAfter,
+      failed: Object.values(result.updates).filter((rank) => rank.error).length,
+    };
+  } catch (error) {
+    return {
+      error:
+        error instanceof RankConfigError
+          ? error.message
+          : "Could not fetch ranks right now. Try again.",
+    };
   }
 }
