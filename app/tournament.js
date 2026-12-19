@@ -910,6 +910,10 @@ export default function Home({
           <span>Independent community tournament</span>
         </div>
       </footer>
+      {/* Secret: a corner that only shows itself when the cursor finds it. */}
+      <Link className="secret-corner" href="/revv" tabIndex={-1} aria-label="Secret">
+        <span aria-hidden="true">😹</span>
+      </Link>
     </TeamContext.Provider>
   );
 }

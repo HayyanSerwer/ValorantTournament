@@ -1571,6 +1571,30 @@ form .button {
   margin: 18px 0 0;
 }
 
+/* Hidden link to /revv in the bottom-left corner. Invisible until hovered. */
+.secret-corner {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+  line-height: 1;
+  text-decoration: none;
+  opacity: 0;
+  transform: translate(-6px, 6px) scale(0.7);
+  transition:
+    opacity 220ms var(--ease-out),
+    transform 220ms var(--ease-out);
+}
+.secret-corner:hover {
+  opacity: 1;
+  transform: rotate(-12deg) scale(1.15);
+}
+
 .skip-link {
   position: fixed;
   top: -60px;
