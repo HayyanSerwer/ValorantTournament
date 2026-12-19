@@ -13,7 +13,7 @@ const rounds = [
 
 function Status({ match }) {
   if (match.bye || match.empty)
-    return <span className={styles.badge}>{match.bye ? "Bye" : "—"}</span>;
+    return <span className={styles.badge}>{match.bye ? "Bye" : "-"}</span>;
   return (
     <span className={cx(styles.badge, styles[`badge_${match.status}`])}>
       {statusLabel[match.status]}
@@ -205,7 +205,7 @@ export default function BracketBoard({
             ? event.teams[slot - 1] || `Seed ${slot}`
             : slot === null
               ? match.empty
-                ? "—"
+                ? "-"
                 : "Bye"
               : `Winner ${matchName(slot.split(" ")[0])}`}
         </span>

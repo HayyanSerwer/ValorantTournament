@@ -1,4 +1,4 @@
-# Paki Gang — Community Clash
+# Paki Gang: Community Clash
 
 A public VALORANT tournament hub with private administrator accounts, teams and player rosters, match scores, and an automatically advancing eight-team bracket.
 
@@ -24,7 +24,7 @@ Passwords use salted scrypt hashes. Sessions expire after eight hours. Login att
 
 The admin page (`/admin`) is one bracket view with a side panel.
 
-- **Seeding:** drag a team by its ⠿ handle onto any quarterfinal seed to swap them (or click ⠿, then click the target seed; Esc cancels — works with keyboard and touch). Members always move with their team. Moves are a draft until you press **Save seeding**; the bar lists exactly which results the new seeding clears. A quarterfinal keeps its result when it still has the same two teams (sides swapped only); otherwise that quarterfinal and its later rounds reset. Schedules stay with the match. Semifinal and final slots fill from results only and cannot be dragged into.
+- **Seeding:** drag a team by its ⠿ handle onto any quarterfinal seed to swap them (or click ⠿, then click the target seed; Esc cancels; works with keyboard and touch). Members always move with their team. Moves are a draft until you press **Save seeding**; the bar lists exactly which results the new seeding clears. A quarterfinal keeps its result when it still has the same two teams (sides swapped only); otherwise that quarterfinal and its later rounds reset. Schedules stay with the match. Semifinal and final slots fill from results only and cannot be dragged into.
 - **Teams & members:** click a team (or **+ Add team**) to rename it and add/remove up to five players plus one substitute (Enter adds; pasting several lines adds each). Renaming or member edits keep results; **Remove team** shows which results it clears before confirming. Player names / Riot IDs are public.
 - **Matches:** click a match header to set map wins (steppers or one-click final results), status, and time. BO1 finishes 1–0; the BO3 final 2–0 or 2–1. Completed results advance winners; if a correction changes a winner, the save button names the later results it clears.
 - **Event details:** shown in the side panel whenever no match or team is open.
@@ -65,13 +65,16 @@ This version supports one persistent Node.js deployment (including multiple work
 
 Set `TOURNAMENT_DATA_DIR` to a persistent writable volume and `AUTH_URL` to the canonical HTTPS origin on the production server. Keep `AUTH_SECRET` private and persistent. `npm run build` then `npm start` starts production.
 
-### Vercel / serverless (Redis)
+### Vercel / serverless (Neon Postgres)
 
-Serverless hosts have no persistent disk, so the app stores data in Upstash Redis whenever `KV_REST_API_URL` and `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`) are set. Saves use an atomic compare-and-set, so concurrent admins cannot overwrite each other.
+Connect a Neon database through Vercel and set its pooled connection string as `DATABASE_URL` for the intended environment. Postgres takes precedence over Redis and local files. Switching backends does not migrate existing data. The app stores its documents in a Postgres table and uses atomic version checks for concurrent updates.
 
-1. In Vercel: **Storage → Upstash for Redis → Create / Connect** to the project (this sets the variables).
-2. Set `AUTH_SECRET` (and the Discord variables) under **Settings → Environment Variables**, then redeploy.
-3. Locally, put the same two Redis variables in `.env.local` and run `npm run admin:create`. It prints `Storage: Redis` and the admin works on the live site immediately. Two-second polling is near-real-time, not a WebSocket feed.
+1. Copy the production `DATABASE_URL` securely into the ignored `.env.local`, or pull the production environment with the Vercel CLI. Verify the URL targets the intended database; the following commands modify it.
+2. Run `npm run db:setup` to create the storage table, then `npm run admin:create` to create an admin in Postgres. The command should print `Storage: Postgres`.
+3. Configure a persistent `AUTH_SECRET`, the public `AUTH_URL`, and Discord variables in Vercel's production environment. An `AUTH_SECRET` created in local `.env.local` is not automatically added to Vercel.
+4. Deploy this version. Use a separate database or branch for preview deployments, and initialize it separately. Back up the database privately.
+
+Alternatively, if `DATABASE_URL` is unset, the app uses Upstash Redis when both `KV_REST_API_URL` and `KV_REST_API_TOKEN` (or their `UPSTASH_REDIS_REST_*` equivalents) are set. Otherwise it uses local files, which are not persistent on Vercel.
 
 ## Verification
 

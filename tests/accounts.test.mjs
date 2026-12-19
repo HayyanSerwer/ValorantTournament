@@ -15,6 +15,7 @@ import {
 import { updateJson, readJson } from "../lib/json-store.mjs";
 
 test("accounts: hashing, authentication, rate limiting, revocation, and locked writes", async () => {
+  for (const key of ["DATABASE_URL", "KV_REST_API_URL", "KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"]) delete process.env[key];
   const directory = await mkdtemp(path.join(os.tmpdir(), "pg-admin-test-"));
   process.env.TOURNAMENT_DATA_DIR = directory;
   const password = randomBytes(24).toString("hex");

@@ -56,9 +56,11 @@ try {
       : "Create an admin, or reset an existing admin password.",
   );
   console.log(
-    storageBackend() === "redis"
+    storageBackend() === "postgres"
+      ? "Storage: Postgres (check DATABASE_URL points to the intended database)."
+      : storageBackend() === "redis"
       ? "Storage: Redis (shared with your deployed site)."
-      : "Storage: local files in data/ (only this machine). Add the Redis variables to .env.local to manage the deployed site.",
+      : "Storage: local files in data/ (only this machine). Configure DATABASE_URL or Redis to manage shared data.",
   );
   const username = normalizeUsername(await input.question("Admin username: "));
   input.close();

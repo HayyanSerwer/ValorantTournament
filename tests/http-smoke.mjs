@@ -13,6 +13,11 @@ const {
 } = require("next/dist/compiled/react-server-dom-webpack/client.edge");
 const directory = await mkdtemp(path.join(os.tmpdir(), "pg-http-test-"));
 process.env.TOURNAMENT_DATA_DIR = directory;
+process.env.DATABASE_URL = "";
+process.env.KV_REST_API_URL = "";
+process.env.KV_REST_API_TOKEN = "";
+process.env.UPSTASH_REDIS_REST_URL = "";
+process.env.UPSTASH_REDIS_REST_TOKEN = "";
 const password = randomBytes(24).toString("hex");
 await provisionAdmin("smoke-admin", password);
 const reservation = createServer();
@@ -33,6 +38,7 @@ const server = spawn(
       DISCORD_CHANNEL_ID: "not-a-channel",
       // Use the temporary file store, never a real Redis database.
       KV_REST_API_URL: "",
+      DATABASE_URL: "",
       KV_REST_API_TOKEN: "",
       UPSTASH_REDIS_REST_URL: "",
       UPSTASH_REDIS_REST_TOKEN: "",
@@ -216,7 +222,7 @@ Sub${index}#TEST`,
   assert.equal((await event()).matches.GF.status, "completed");
   assert.match(
     await (await request("/", {}, false)).text(),
-    /TOURNAMENT WINNER/,
+    /Tournament winner/,
   );
   // Swapping sides within QF4 keeps the whole bracket.
   assert.match(

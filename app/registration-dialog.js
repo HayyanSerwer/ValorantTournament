@@ -88,7 +88,7 @@ export default function RegistrationDialog({ onClose }) {
     >
       <form ref={formRef} onSubmit={saveDraft} onInput={() => notify("")}>
         <div className="dialog-top">
-          <span className="eyebrow muted">COMMUNITY CLASH / TEAM DRAFT</span>
+          <span className="eyebrow">Team draft</span>
           <button
             type="button"
             className="close-button"
@@ -98,7 +98,7 @@ export default function RegistrationDialog({ onClose }) {
             ×
           </button>
         </div>
-        <h2 id="register-title">Create team draft.</h2>
+        <h2 id="register-title">Create a team draft</h2>
         <p className="form-intro">
           Create a roster draft on this device. Registration isn’t connected to
           organizers yet.
@@ -123,7 +123,7 @@ export default function RegistrationDialog({ onClose }) {
             required
             rows={5}
             placeholder={
-              "Player 1 — Riot ID#TAG\nPlayer 2 — Riot ID#TAG\nPlayer 3 — Riot ID#TAG\nPlayer 4 — Riot ID#TAG\nPlayer 5 — Riot ID#TAG"
+              "Player 1: Riot ID#TAG\nPlayer 2: Riot ID#TAG\nPlayer 3: Riot ID#TAG\nPlayer 4: Riot ID#TAG\nPlayer 5: Riot ID#TAG"
             }
           />
         </label>
@@ -135,7 +135,7 @@ export default function RegistrationDialog({ onClose }) {
           {message}
         </p>
         <button className="button primary" type="submit">
-          Save roster draft <span>↗</span>
+          Save roster draft
         </button>
         <button className="delete-draft" type="button" onClick={clearDraft}>
           Clear saved draft

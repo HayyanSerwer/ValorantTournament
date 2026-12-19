@@ -8,6 +8,7 @@
     "start": "next start",
     "admin:create": "node scripts/admin.mjs",
     "admin:remove": "node scripts/admin.mjs --remove",
+    "db:setup": "node scripts/db-setup.mjs",
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {

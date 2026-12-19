@@ -9,10 +9,10 @@ export default async function SignInPage() {
   return (
     <main className="account-page">
       <Link className="footer-logo" href="/">
-        PAKI GANG / VALORANT
+        Paki Gang<span> / VALORANT</span>
       </Link>
       <section className="account-card">
-        <span className="eyebrow">ORGANIZER ACCESS</span>
+        <span className="eyebrow">Organizer access</span>
         <h1>Admin sign in</h1>
         <p>
           Use your administrator username and password. You do not need an
