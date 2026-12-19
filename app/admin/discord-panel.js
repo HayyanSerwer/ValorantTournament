@@ -170,6 +170,7 @@ export default function DiscordPanel({ event, drawing, onDraw, onClose }) {
           {data.truncated && (
             <p className={styles.note}>
               Only the latest {data.scanned} messages were read.
+              {data.retainedCount > 0 && ` Kept ${data.retainedCount} older registrations without rechecking their approvals.`}
             </p>
           )}
           {data.teams.length === 0 ? (

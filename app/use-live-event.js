@@ -18,9 +18,10 @@ export default function useLiveEvent(initial) {
     let timer;
     let controller;
     let running = false;
+    let failures = 0;
     async function refresh() {
       clearTimeout(timer);
-      if (document.hidden || running) return; // resumes on visibilitychange
+      if (!active || document.hidden || !navigator.onLine || running) return;
       running = true;
       controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 8000);
@@ -37,25 +38,33 @@ export default function useLiveEvent(initial) {
             setEvent(next);
           }
         }
-        if (active) setConnected(true);
+        failures = 0;
+        if (active && navigator.onLine) setConnected(true);
       } catch {
+        failures = Math.min(failures + 1, 4);
         if (active) setConnected(false);
       } finally {
         clearTimeout(timeout);
         running = false;
-        if (active) timer = setTimeout(refresh, interval);
+        if (active && !document.hidden && navigator.onLine)
+          timer = setTimeout(refresh, interval * 2 ** failures + Math.random() * 400);
       }
     }
-    function visibility() {
-      if (!document.hidden) refresh();
+    function syncPolling() {
+      if (!navigator.onLine) setConnected(false);
+      refresh();
     }
-    document.addEventListener("visibilitychange", visibility);
-    refresh();
+    document.addEventListener("visibilitychange", syncPolling);
+    window.addEventListener("online", syncPolling);
+    window.addEventListener("offline", syncPolling);
+    syncPolling();
     return () => {
       active = false;
       clearTimeout(timer);
       controller?.abort();
-      document.removeEventListener("visibilitychange", visibility);
+      document.removeEventListener("visibilitychange", syncPolling);
+      window.removeEventListener("online", syncPolling);
+      window.removeEventListener("offline", syncPolling);
     };
   }, []);
   // Lets the caller hand over data it already has (e.g. a save result).

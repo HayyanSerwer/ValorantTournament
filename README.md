@@ -29,7 +29,7 @@ The admin page (`/admin`) is one bracket view with a side panel.
 - **Matches:** click a match header to set map wins (steppers or one-click final results), status, and time. BO1 finishes 1–0; the BO3 final 2–0 or 2–1. Completed results advance winners; if a correction changes a winner, the save button names the later results it clears.
 - **Event details:** shown in the side panel whenever no match or team is open.
 - The header shows *All changes live*, *Unsaved changes*, *Saving…*, or *Offline*. With nothing unsaved, changes from other admins load automatically; with a draft open you are offered **Load latest** instead, and stale saves are rejected server-side. Leaving the page with unsaved edits asks first.
-- Public pages poll every two seconds (unchanged polls return an empty 204, and polling pauses in background tabs).
+- Public pages poll roughly every two seconds while visible and online, and back off after errors. Unchanged polls return an empty 204. Each server instance shares a one-second snapshot across polling requests; admin saves still read and write storage directly.
 
 ## Discord registration import
 

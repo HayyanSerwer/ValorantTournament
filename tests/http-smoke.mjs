@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { createRequire } from "node:module";
+import { setTimeout as delay } from "node:timers/promises";
 import os from "node:os";
 import path from "node:path";
 import { provisionAdmin } from "../lib/admin-accounts.mjs";
@@ -198,6 +199,11 @@ Sub${index}#TEST`,
   let current = await event();
   assert.equal(current.revision, 8);
   assert.deepEqual(current.rosters[0], ["Player0#TEST", "Sub0#TEST"]);
+  await delay(1100);
+  const updatedPoll = await request("/api/tournament?since=0", {}, false);
+  assert.equal(updatedPoll.status, 200);
+  assert.equal((await updatedPoll.json()).revision, current.revision);
+  assert.equal((await request("/api/tournament?since=8", {}, false)).status, 204);
   for (const bad of ["0,0,1,2,3,4,5,6", "0,1,2,3,4,5,6", "x"])
     assert.match(
       await (await save({ kind: "seed", revision: 8, order: bad })).text(),

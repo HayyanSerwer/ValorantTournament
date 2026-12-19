@@ -85,7 +85,13 @@ function fakeDiscord(messages, reactors = {}) {
     const path = new URL(url).pathname;
     let body;
     if (/reactions/.test(path)) body = reactors[path.split("/")[6]] ?? [];
-    else if (/messages$/.test(path)) body = [...messages].reverse();
+    else if (/messages$/.test(path)) {
+      const { searchParams } = new URL(url);
+      const before = searchParams.get("before");
+      body = [...messages].reverse()
+        .filter((entry) => !before || BigInt(entry.id) < BigInt(before))
+        .slice(0, Number(searchParams.get("limit")));
+    }
     else
       body = {
         id: "999999999999999999",
@@ -101,6 +107,23 @@ const config = {
   channelId: "999999999999999999",
   approvers: [],
 };
+
+test("formatting is removed without altering literal name punctuation", () => {
+  const team = parseRegistration(message("**Team Name:** Pak_Gang~\n**IGN:** Foo_Bar#1234, `_Edge_#4321`"));
+  assert.equal(team.name, "Pak_Gang~");
+  assert.deepEqual(team.players, ["Foo_Bar#1234", "_Edge_#4321"]);
+});
+
+test("the scan limit only reports truncation when an older message exists", async () => {
+  const posts = Array.from({ length: 3 }, (_, index) => message(`Team: T${index}\nIGN: Test#1234`));
+  const exact = await fetchRegistrations(config, { ...fakeDiscord(posts.slice(1)), limit: 2 });
+  const truncated = await fetchRegistrations(config, { ...fakeDiscord(posts), limit: 2 });
+  assert.equal(exact.truncated, false);
+  assert.equal(truncated.truncated, true);
+  assert.equal(truncated.scanned, 2);
+  assert.equal(truncated.oldestScannedId, posts[1].id);
+  assert.deepEqual(truncated.teams.map((team) => team.id), posts.slice(1).map((post) => post.id));
+});
 
 test("imports only ✅ registrations, oldest first, and flags duplicates", async () => {
   const chatter = message("gl everyone");

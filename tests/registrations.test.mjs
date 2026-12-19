@@ -50,3 +50,15 @@ test("choices are validated against the saved list", () => {
   assert.throws(() => applyChoices(saved, [], { a: "x".repeat(41) }), /Invalid team names/);
   assert.deepEqual(applyChoices(saved, [], { a: "A" }).names, { a: "A" });
 });
+
+test("partial refresh keeps older choices but drops missing posts within the scan", () => {
+  const channelId = "123";
+  let saved = mergeFetch(emptyRegistrations, { ...fetched(team("10"), team("20")), channelId }, "t1");
+  saved = applyChoices(saved, ["10", "20"], { 10: "Original", 20: "Removed" });
+  const partial = { ...fetched(team("30")), channelId, truncated: true, oldestScannedId: "20" };
+  const next = mergeFetch(saved, partial, "t2");
+  assert.deepEqual(next.selected, ["10", "30"]);
+  assert.deepEqual(next.names, { 10: "Original" });
+  assert.equal(next.retainedCount, 1);
+  assert.equal(mergeFetch(saved, { ...partial, channelId: "456" }, "t2").retainedCount, 0);
+});

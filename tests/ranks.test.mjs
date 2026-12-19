@@ -103,3 +103,25 @@ test("batches walk the roster and merged ranks drop removed players", async () =
   assert.deepEqual(rankConfig({ HENRIK_API_KEY: "k" }), { apiKey: "k", region: "ap" });
   assert.deepEqual(rankConfig({ HENRIKDEV_API_KEY: "d" }), { apiKey: "d", region: "ap" });
 });
+
+test("one network failure does not lose the batch or overwrite a known rank", async () => {
+  const ids = ["first#111", "second#222", "third#333"];
+  const { fetchImpl } = fakeApi({
+    "first/111": ranked(10, "Silver 2", 40),
+    "third/333": ranked(12, "Gold 1", 50),
+  });
+  const batch = await rankBatch(ids, 0, config, {
+    fetchImpl: (url, options) => {
+      assert.ok(options.signal instanceof AbortSignal);
+      if (url.endsWith("/second/222")) throw new TypeError("Network failure");
+      return fetchImpl(url, options);
+    },
+  });
+  const previous = { tier: 9, name: "Silver 1" };
+  const merged = mergeRanks({ players: { "second#222": previous } }, batch.updates, ids, "t");
+  assert.equal(batch.done, true);
+  assert.match(batch.updates["second#222"].error, /Could not reach/);
+  assert.deepEqual(merged.players["second#222"], previous);
+  assert.equal(merged.players["first#111"].tier, 10);
+  assert.equal(merged.players["third#333"].tier, 12);
+});

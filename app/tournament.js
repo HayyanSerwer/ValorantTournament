@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { logout } from "./auth-actions";
 import useLiveEvent from "./use-live-event";
@@ -46,8 +46,8 @@ function Team({ slot, compact = false }) {
   const teamName = numbered ? teams[slot - 1] : null;
   return (
     <span className={`team ${compact ? "compact" : ""} ${teamName ? "" : "is-tbd"}`}>
-      <span className="team-emblem">{numbered ? seed(slot) : "?"}</span>
-      <span className="team-name">
+      <span className="team-emblem" aria-hidden="true">{numbered ? seed(slot) : "?"}</span>
+      <span className="team-name" title={compact ? teamName || undefined : undefined}>
         {teamName || (numbered ? `Team ${seed(slot)}` : slot)}
         {!compact && (
           <small>
@@ -65,32 +65,40 @@ function Team({ slot, compact = false }) {
 
 // Scores re-mount (and replay their flash) only when a poll changed them.
 function Score({ match, index, flash }) {
-  const value = match.status === "pending" ? "-" : match.scores[index];
+  const pending = match.status === "pending";
+  const value = pending ? "–" : match.scores[index];
+  const won = match.winner !== null && match.winner === match.slots[index];
   return (
     <span
       key={flash ? `${value}-${flash}` : "static"}
-      className={`score ${flash ? "flash" : ""} ${
-        match.winner !== null && match.winner === match.slots[index]
-          ? "won"
-          : ""
-      }`}
+      className={`score ${flash ? "flash" : ""} ${won ? "won" : ""}`}
     >
-      {value}
+      {pending ? <><span aria-hidden="true">{value}</span><span className="sr-only">No score yet</span></> : value}
+      {won && <><span className="win-mark" aria-hidden="true">✓</span><span className="sr-only"> Winner</span></>}
     </span>
   );
 }
 
 function Bracket({ fixtures, stages, flashes }) {
-  // Hovering or focusing a team traces its run through the bracket.
-  const [traced, setTraced] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [hovered, setHovered] = useState(null);
+  const traced = hovered ?? selected;
+  const rounds = useMemo(() => stages.map((stage) =>
+    fixtures.filter((match) => match.stage === stage),
+  ), [fixtures, stages]);
   return (
-    <div className="bracket-scroll">
+    <div className="bracket-scroll" role="region" aria-label="Playoff bracket, scroll horizontally for later rounds" tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        setSelected(null);
+        setHovered(null);
+      }}>
       <div
         className="bracket"
         data-tracing={traced !== null || undefined}
         style={{
           "--rounds": stages.length,
-          "--first": fixtures.filter((match) => match.round === 0).length,
+          "--first": rounds[0].length,
         }}
       >
         {stages.map((stage, index) => (
@@ -100,7 +108,7 @@ function Bracket({ fixtures, stages, flashes }) {
             }`}
             key={stage}
             style={{
-              "--n": fixtures.filter((match) => match.stage === stage).length,
+              "--n": rounds[index].length,
             }}
           >
             <div className="round-heading">
@@ -108,8 +116,7 @@ function Bracket({ fixtures, stages, flashes }) {
               <span>{stage === "Grand final" ? "Bo3" : "Bo1"}</span>
             </div>
             <div className="round-matches">
-              {fixtures
-                .filter((match) => match.stage === stage)
+              {rounds[index]
                 .map((match) => (
                   <div
                     className={`bracket-match ${match.winner ? "decided" : ""} ${
@@ -125,19 +132,25 @@ function Bracket({ fixtures, stages, flashes }) {
                     </div>
                     {match.slots.map((slot, scoreIndex) => {
                       const traceable = typeof slot === "number";
+                      const Row = traceable ? "button" : "div";
                       return (
-                        <div
+                        <Row
                           className={`bracket-team ${
                             slot !== null && match.winner === slot ? "winner" : ""
                           } ${match.winner && match.winner !== slot ? "loser" : ""} ${
                             traceable && traced === slot ? "traced" : ""
                           }`}
                           key={scoreIndex}
-                          tabIndex={traceable ? 0 : undefined}
-                          onPointerEnter={() => traceable && setTraced(slot)}
-                          onPointerLeave={() => setTraced(null)}
-                          onFocus={() => traceable && setTraced(slot)}
-                          onBlur={() => setTraced(null)}
+                          type={traceable ? "button" : undefined}
+                          aria-pressed={traceable ? selected === slot : undefined}
+                          onPointerEnter={traceable ? (event) => {
+                            if (event.pointerType === "mouse") setHovered(slot);
+                          } : undefined}
+                          onPointerLeave={traceable ? () => setHovered(null) : undefined}
+                          onClick={traceable ? () => {
+                            setHovered(null);
+                            setSelected((current) => current === slot ? null : slot);
+                          } : undefined}
                         >
                           <Team slot={slot} compact />
                           <Score
@@ -145,7 +158,7 @@ function Bracket({ fixtures, stages, flashes }) {
                             index={scoreIndex}
                             flash={flashes[match.id]}
                           />
-                        </div>
+                        </Row>
                       );
                     })}
                   </div>
@@ -214,14 +227,15 @@ export default function Home({
   isAdmin,
 }) {
   const { event, connected } = useLiveEvent(initialEvent);
-  const fixtures = resolveBracket(event);
-  const stages = stagesFor(event.teams.length);
+  const fixtures = useMemo(() => resolveBracket(event), [event]);
+  const stages = useMemo(() => stagesFor(event.teams.length), [event.teams.length]);
   const flashes = useMatchFlashes(fixtures, event.revision);
   const champion = fixtures.find((match) => match.id === "GF").winner;
   const live = fixtures.some((match) => match.status === "live");
   const confirmed = event.teams.filter(Boolean).length;
   const [activeTab, setActiveTab] = useState("Overview");
-  const [matchFilter, setMatchFilter] = useState("Upcoming");
+  const [pickedFilter, setMatchFilter] = useState(null);
+  const matchFilter = pickedFilter ?? (champion ? "Results" : "Upcoming");
   const [pickedStage, setStage] = useState("All stages");
   // A resize can remove the picked round (e.g. Round of 32 after shrinking).
   // Fall back to every stage instead of showing an empty list.
@@ -259,6 +273,9 @@ export default function Home({
         stage === "All stages" ||
         match.stage === stage),
   );
+  if (matchFilter !== "Results")
+    visibleMatches.sort((first, second) => Number(second.status === "live") - Number(first.status === "live"));
+  const shownMatches = activeTab === "Overview" ? visibleMatches.slice(0, 6) : visibleMatches;
   const completedIn = (name) =>
     fixtures.filter(
       (match) => match.stage === name && match.status === "completed",
@@ -435,14 +452,14 @@ export default function Home({
                 {tab === "Teams" && <span className="count">{confirmed}</span>}
               </button>
             ))}
-            <span
-              className={`sync-label ${connected ? "" : "offline"}`}
-              role="status"
-            >
-              <i />
-              {connected ? "Live updates" : "Offline, retrying"}
-            </span>
           </div>
+          <span
+            className={`sync-label ${connected ? "" : "offline"}`}
+            role="status"
+          >
+            <i aria-hidden="true" />
+            {connected ? "Live updates" : "Live updates interrupted"}
+          </span>
         </div>
         {champion && (
           <div className="champion-banner">
@@ -509,7 +526,7 @@ export default function Home({
                     </h2>
                   </div>
                   <div className="match-toolbar">
-                    <div className="filter-buttons" aria-label="Match status">
+                    <div className="filter-buttons" role="group" aria-label="Match status">
                       {["Upcoming", "Results"].map((filter) => (
                         <button
                           key={filter}
@@ -551,13 +568,10 @@ export default function Home({
                   ) : (
                     <>
                       <div className="match-list">
-                        {visibleMatches.map((match) => {
+                        {shownMatches.map((match) => {
                           const open = expandedMatch === match.id;
                           return (
-                            <div
-                              className={`match-entry ${flashes[match.id] ? "changed" : ""}`}
-                              key={`${match.id}-${flashes[match.id] || 0}`}
-                            >
+                            <div className="match-entry" key={match.id}>
                               <button
                                 className={`match-row status-row-${match.status}`}
                                 aria-expanded={open}
@@ -672,9 +686,11 @@ export default function Home({
                 <>
                   <div className="section-title">
                     <h2>Playoff bracket</h2>
-                    <span>Hover a team to trace its run</span>
+                    <span>Select a team to trace its run · Scroll for later rounds</span>
                   </div>
+                  <a className="skip-link" href="#after-bracket">Skip bracket</a>
                   <Bracket fixtures={fixtures} stages={stages} flashes={flashes} />
+                  <div id="after-bracket" tabIndex={-1} />
                 </>
               )}
               {activeTab === "Teams" && (
