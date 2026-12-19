@@ -8,7 +8,7 @@ import { resolveBracket, stagesFor } from "../lib/bracket.mjs";
 import { PLAYERS } from "../lib/format.mjs";
 import { rankIcon, rankKey } from "../lib/ranks.mjs";
 
-const TeamContext = createContext([]);
+const TeamContext = createContext({ teams: [], byId: {} });
 const tabs = ["Overview", "Matches", "Bracket", "Teams"];
 
 const seed = (slot) => String(slot).padStart(2, "0");
@@ -33,8 +33,19 @@ const statusLabel = (match) =>
       ? "Live"
       : "Final";
 
+// "R32-5 winner" reads as "Alpha / Bravo" once both teams in R32-5 are known,
+// otherwise as "Winner of R32-5".
+function feeder(slot, teams, byId) {
+  const id = slot.replace(/ winner$/, "");
+  const names = byId[id]?.slots.map((s) =>
+    typeof s === "number" ? teams[s - 1] || `Team ${seed(s)}` : null,
+  );
+  const from = `Winner of ${id}`;
+  return { label: names?.every(Boolean) ? names.join(" / ") : from, from };
+}
+
 function Team({ slot, compact = false, empty = false }) {
-  const teams = useContext(TeamContext);
+  const { teams, byId } = useContext(TeamContext);
   if (slot === null)
     return (
       <span className={`team ${compact ? "compact" : ""} is-bye`}>
@@ -44,6 +55,18 @@ function Team({ slot, compact = false, empty = false }) {
     );
   const numbered = typeof slot === "number";
   const teamName = numbered ? teams[slot - 1] : null;
+  if (!numbered) {
+    const { label, from } = feeder(slot, teams, byId);
+    return (
+      <span className={`team ${compact ? "compact" : ""} is-tbd`}>
+        <span className="team-emblem" aria-hidden="true">?</span>
+        <span className="team-name" title={compact ? from : undefined}>
+          {label}
+          {!compact && <small>{label === from ? "To be determined" : from}</small>}
+        </span>
+      </span>
+    );
+  }
   return (
     <span className={`team ${compact ? "compact" : ""} ${teamName ? "" : "is-tbd"}`}>
       <span className="team-emblem" aria-hidden="true">{numbered ? seed(slot) : "?"}</span>
@@ -60,6 +83,175 @@ function Team({ slot, compact = false, empty = false }) {
         )}
       </span>
     </span>
+  );
+}
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+// Reads the first "25 Dec" out of the free-text dates. The rest of the text
+// ("final on 27 Dec") becomes the subtitle.
+function parseStart(dates) {
+  const found = /(\d{1,2})\s+([a-z]{3})[a-z]*/i.exec(dates || "");
+  const month = found ? MONTHS.indexOf(found[2].toLowerCase()) : -1;
+  if (month < 0) return null;
+  const rest = dates.slice(found.index + found[0].length).replace(/^[\s,.;:-]+/, "");
+  return {
+    day: Number(found[1]),
+    month,
+    label: found[2].slice(0, 3).toUpperCase(),
+    rest: rest ? rest[0].toUpperCase() + rest.slice(1) : "",
+  };
+}
+
+// Whole days until the start, counted on the visitor's clock after mount so
+// the server render never disagrees with the browser.
+function useDaysUntil(start) {
+  const [days, setDays] = useState(null);
+  useEffect(() => {
+    if (!start) return;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    let target = new Date(today.getFullYear(), start.month, start.day);
+    // A date well in the past means next year's event.
+    if (target - today < -60 * 86400000)
+      target = new Date(today.getFullYear() + 1, start.month, start.day);
+    setDays(Math.round((target - today) / 86400000));
+  }, [start]);
+  return days;
+}
+
+function Sidebar({ event, fixtures, stages, champion, confirmed, onOpen }) {
+  const start = useMemo(() => parseStart(event.dates), [event.dates]);
+  const days = useDaysUntil(start);
+  const started = fixtures.some((match) => match.status !== "pending");
+  const countdown = champion
+    ? "Finished"
+    : started || (days !== null && days < 0)
+      ? "Underway"
+      : days === 0
+        ? "Starts today"
+        : days === 1
+          ? "Starts tomorrow"
+          : days
+            ? `Starts in ${days} days`
+            : "";
+  const played = (match) => !match.bye && !match.empty;
+  const rounds = stages.map((name) => {
+    const matches = fixtures.filter((match) => match.stage === name && played(match));
+    const done = matches.filter((match) => match.status === "completed").length;
+    return {
+      name,
+      matches,
+      done,
+      live: matches.some((match) => match.status === "live"),
+      complete: matches.length > 0 && done === matches.length,
+    };
+  });
+  const current = rounds.findIndex((round) => !round.complete);
+  const final = fixtures.at(-1);
+  const byes = fixtures.filter((match) => match.round === 0 && match.bye).length;
+  const [prize, ...prizeRest] = String(event.prize || "").split(/,\s+/);
+  return (
+    <aside className="left-sidebar">
+      <p className="side-eyebrow">Event</p>
+      <button className="side-when" onClick={() => onOpen("Overview")}>
+        {start ? (
+          <span className="side-cal" aria-hidden="true">
+            <b>{start.day}</b>
+            <span>{start.label}</span>
+          </span>
+        ) : null}
+        <span className="side-when-text">
+          <strong>{start ? "Day one" : event.dates}</strong>
+          {start?.rest && <small>{start.rest}</small>}
+          {countdown && (
+            <em className={champion ? "is-done" : ""}>{countdown}</em>
+          )}
+        </span>
+      </button>
+
+      <p className="side-eyebrow road-title">Road to the final</p>
+      <ol className="side-road">
+        {rounds.map((round, index) => {
+          const isFinal = index === rounds.length - 1;
+          const state = round.complete
+            ? "is-done"
+            : index === current
+              ? "is-next"
+              : "";
+          return (
+            <li key={round.name} className={`${state} ${isFinal ? "is-final" : ""}`}>
+              <button onClick={() => onOpen(isFinal ? "Bracket" : "Matches")}>
+                <span className="side-round-name">
+                  {round.name}
+                  {index === current && !champion && (
+                    <span className={`side-tag ${round.live ? "live" : ""}`}>
+                      {round.live ? "Live" : "Up next"}
+                    </span>
+                  )}
+                </span>
+                <span className="side-round-count">
+                  {isFinal
+                    ? final.format
+                    : `${round.done}/${round.matches.length}`}
+                </span>
+                {isFinal ? (
+                  <span className="side-round-meta">
+                    {champion
+                      ? `Won by ${event.teams[champion - 1]}`
+                      : final.status === "live"
+                        ? "Playing now"
+                        : start?.rest.replace(/^final on\s*/i, "") || "To be played"}
+                  </span>
+                ) : (
+                  <span className="side-bar" aria-hidden="true">
+                    {round.matches.map((match) => (
+                      <i
+                        key={match.id}
+                        className={
+                          match.status === "completed"
+                            ? "done"
+                            : match.status === "live"
+                              ? "live"
+                              : ""
+                        }
+                      />
+                    ))}
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+
+      <dl className="side-stats">
+        <div>
+          <dt>Teams</dt>
+          <dd>{confirmed}</dd>
+        </div>
+        <div>
+          <dt>Byes</dt>
+          <dd>{byes}</dd>
+        </div>
+        <div>
+          <dt>Matches</dt>
+          <dd>{fixtures.filter(played).length}</dd>
+        </div>
+      </dl>
+      {prize && (
+        <div className="side-prize">
+          <span>Prize</span>
+          <strong>
+            {prize}
+            {prizeRest.length > 0 && <small>{prizeRest.join(", ")}</small>}
+          </strong>
+        </div>
+      )}
+      <p className="sidebar-note">
+        A community-run event. Not affiliated with Riot Games.
+      </p>
+    </aside>
   );
 }
 
@@ -276,34 +468,15 @@ export default function Home({
   if (matchFilter !== "Results")
     visibleMatches.sort((first, second) => Number(second.status === "live") - Number(first.status === "live"));
   const shownMatches = activeTab === "Overview" ? visibleMatches.slice(0, 6) : visibleMatches;
-  const completedIn = (name) =>
-    fixtures.filter(
-      (match) => match.stage === name && match.status === "completed",
-    ).length;
-  // Byes and empty matches are never played, so they don't count.
-  const playable = (name) =>
-    fixtures.filter((match) => match.stage === name && !match.bye && !match.empty)
-      .length;
-  const progress = [
-    [
-      "Teams",
-      `${confirmed} registered`,
-      fixtures.some((match) => match.status !== "pending"),
-    ],
-    ...stages.slice(0, -1).map((name) => [
-      name,
-      `${completedIn(name)} / ${playable(name)} played`,
-      playable(name) > 0 && completedIn(name) === playable(name),
-    ]),
-    [
-      "Grand final",
-      champion ? "Played" : fixtures.at(-1).status === "live" ? "Live now" : "Pending",
-      Boolean(champion),
-    ],
-  ];
-  const currentStep = progress.findIndex(([, , done]) => !done);
+  const teamContext = useMemo(
+    () => ({
+      teams: event.teams,
+      byId: Object.fromEntries(fixtures.map((match) => [match.id, match])),
+    }),
+    [event.teams, fixtures],
+  );
   return (
-    <TeamContext.Provider value={event.teams}>
+    <TeamContext.Provider value={teamContext}>
       <a className="skip-link" href="#event-content">
         Skip to tournament
       </a>
@@ -468,48 +641,14 @@ export default function Home({
           </div>
         )}
         <div className="content-layout">
-          <aside className="left-sidebar">
-            <div className="sidebar-title">Tournament</div>
-            <button
-              className="event-selector"
-              onClick={() => selectTab("Overview")}
-            >
-              <span className="event-badge">PG</span>
-              <span>
-                {event.title}
-                <small>{event.dates}</small>
-              </span>
-            </button>
-            <div className="sidebar-section">
-              <div className="sidebar-title">Stages</div>
-              <button className="stage-link" onClick={() => selectTab("Bracket")}>
-                <span className="stage-dot" />
-                Playoffs<span className="tag">SE</span>
-              </button>
-              <p>
-                {fixtures.length} matches · {event.teams.length} seeds
-              </p>
-            </div>
-            <div className="sidebar-section">
-              <div className="sidebar-title">Progress</div>
-              <ol className="event-progress">
-                {progress.map(([name, detail, done], index) => (
-                  <li
-                    key={name}
-                    className={
-                      done ? "done" : index === currentStep ? "current" : ""
-                    }
-                  >
-                    {name}
-                    <span>{detail}</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-            <div className="sidebar-note">
-              A community-run event. Not affiliated with Riot Games.
-            </div>
-          </aside>
+          <Sidebar
+            event={event}
+            fixtures={fixtures}
+            stages={stages}
+            champion={champion}
+            confirmed={confirmed}
+            onOpen={selectTab}
+          />
           <section
             className="main-panel"
             id="event-content"
