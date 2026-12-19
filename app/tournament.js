@@ -6,7 +6,7 @@ import { logout } from "./auth-actions";
 import useLiveEvent from "./use-live-event";
 import { resolveBracket, stagesFor } from "../lib/bracket.mjs";
 import { PLAYERS } from "../lib/format.mjs";
-import { rankIcon, rankKey } from "../lib/ranks.mjs";
+import { rankIcon, rankKey, teamRank } from "../lib/ranks.mjs";
 
 const TeamContext = createContext({ teams: [], byId: {} });
 const tabs = ["Overview", "Matches", "Bracket", "Teams"];
@@ -272,6 +272,7 @@ function Score({ match, index, flash }) {
 }
 
 function Bracket({ fixtures, stages, flashes }) {
+  const { teamRanks } = useContext(TeamContext);
   const [selected, setSelected] = useState(null);
   const [hovered, setHovered] = useState(null);
   const traced = hovered ?? selected;
@@ -345,6 +346,18 @@ function Bracket({ fixtures, stages, flashes }) {
                           } : undefined}
                         >
                           <Team slot={slot} compact empty={match.empty} />
+                          {traceable && teamRanks[slot - 1] && (
+                            <img
+                              className="avg-rank"
+                              src={rankIcon(teamRanks[slot - 1].tier)}
+                              alt={`Team average ${teamRanks[slot - 1].name}`}
+                              title={`Team average: ${teamRanks[slot - 1].name}`}
+                              width={22}
+                              height={22}
+                              loading="lazy"
+                              decoding="async"
+                            />
+                          )}
                           <Score
                             match={match}
                             index={scoreIndex}
@@ -419,7 +432,7 @@ export default function Home({
   isAdmin,
 }) {
   const [activeTab, setActiveTab] = useState("Overview");
-  const { event, connected, ranks } = useLiveEvent(initialEvent, initialRanks, activeTab === "Teams");
+  const { event, connected, ranks } = useLiveEvent(initialEvent, initialRanks, activeTab === "Teams" || activeTab === "Bracket");
   const fixtures = useMemo(() => resolveBracket(event), [event]);
   const stages = useMemo(() => stagesFor(event.teams.length), [event.teams.length]);
   const flashes = useMatchFlashes(fixtures, event.revision);
@@ -472,8 +485,11 @@ export default function Home({
     () => ({
       teams: event.teams,
       byId: Object.fromEntries(fixtures.map((match) => [match.id, match])),
+      teamRanks: event.rosters.map((roster, index) =>
+        event.teams[index] ? teamRank(roster, ranks, PLAYERS) : null,
+      ),
     }),
-    [event.teams, fixtures],
+    [event.teams, event.rosters, fixtures, ranks],
   );
   return (
     <TeamContext.Provider value={teamContext}>

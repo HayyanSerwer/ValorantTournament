@@ -154,3 +154,24 @@ test("one network failure does not lose the batch or overwrite a known rank", as
   assert.equal(merged.players["first#111"].tier, 10);
   assert.equal(merged.players["third#333"].tier, 12);
 });
+
+test("teamRank averages starters and names the tier", async () => {
+  const { teamRank, tierName } = await import("../lib/ranks.mjs");
+  assert.equal(tierName(3), "Iron 1");
+  assert.equal(tierName(14), "Gold 3");
+  assert.equal(tierName(26), "Immortal 3");
+  assert.equal(tierName(27), "Radiant");
+  const ranks = {
+    "a#1": { tier: 12 },
+    "b#1": { tier: 15 },
+    "c#1": { tier: 27 },
+    "u#1": { tier: 0 },
+  };
+  // Gold 1 (12) and Platinum 1 (15) round to Gold 3 (14); the sub is ignored.
+  assert.deepEqual(teamRank(["A#1", "B#1", "C#1"], ranks, 2), { tier: 14, name: "Gold 3", count: 2 });
+  // Unranked and unknown players don't drag the average down.
+  assert.deepEqual(teamRank(["A#1", "U#1"], ranks, 2), { tier: 12, name: "Gold 1", count: 1 });
+  // With no ranked starter, the sub stands in.
+  assert.deepEqual(teamRank(["U#1", "X#1", "C#1"], ranks, 2), { tier: 27, name: "Radiant", count: 1 });
+  assert.equal(teamRank(["U#1"], ranks, 2), null);
+});
