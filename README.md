@@ -69,6 +69,15 @@ The public **Teams** tab shows each player's current competitive rank with its i
 
 Players whose Riot ID can't be found show "No rank found". Check the spelling of their Riot ID in the team's roster.
 
+## Hidden market page
+
+`/revv` shows revvness's daily VALORANT shop, read from Explorant. It isn't
+linked from the site and asks search engines not to index it. Set
+`EXPLORANT_EMAIL`, `EXPLORANT_PASSWORD` (the organizer's Explorant login, which
+has revvness's account linked) and optionally `EXPLORANT_ACCOUNT_ID` in
+`.env.local` and in Vercel. The first visit after each 00:00 UTC reset signs in
+once and saves the shop to storage; every other visit reads the saved copy.
+
 ## Storage and deployment
 
 This version supports one persistent Node.js deployment (including multiple workers sharing the same local disk). Data lives in ignored `data/`: `admins.json`, `login-attempts.json`, and `event.json`. Writes use cross-process file locks and atomic replacement. Back up this directory privately. Never place it in `public/` or commit it.

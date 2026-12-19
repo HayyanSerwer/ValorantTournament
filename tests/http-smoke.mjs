@@ -42,6 +42,8 @@ const server = spawn(
       // Never call the real rank API from tests.
       HENRIK_API_KEY: "",
       HENRIKDEV_API_KEY: "",
+      EXPLORANT_EMAIL: "",
+      EXPLORANT_PASSWORD: "",
       // Use the temporary file store, never a real Redis database.
       KV_REST_API_URL: "",
       DATABASE_URL: "",
@@ -322,6 +324,12 @@ Sub${index}#TEST`,
   // Rank fetching is admin-only and explains a missing API key.
   assert.match(await callAction("refreshRanks", [0], false), /Admin access required/);
   assert.match(await callAction("refreshRanks", [0]), /HENRIK_API_KEY/);
+  // The hidden market page loads without Explorant set up and stays unindexed.
+  const revv = await request("/revv");
+  assert.equal(revv.status, 200);
+  const revvHtml = await revv.text();
+  assert.match(revvHtml, /Set EXPLORANT_EMAIL and EXPLORANT_PASSWORD/);
+  assert.match(revvHtml, /noindex/);
   assert.match(
     await callAction("saveDiscordChoices", [["not-a-post"], {}]),
     /Invalid team selection/,
