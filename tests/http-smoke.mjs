@@ -75,22 +75,24 @@ const manifest = JSON.parse(
 const actionId = Object.entries(manifest.node).find(
   ([, action]) => action.exportedName === "saveEvent",
 )[0];
-const discordActionId = Object.entries(manifest.node).find(
-  ([, action]) => action.exportedName === "fetchDiscordTeams",
-)[0];
-async function fetchDiscord(signedIn = true) {
+async function callAction(name, args, signedIn = true) {
+  const id = Object.entries(manifest.node).find(
+    ([, action]) => action.exportedName === name,
+  )[0];
   return (
     await request(
       "/admin",
       {
         method: "POST",
-        headers: { "Next-Action": discordActionId, Origin: origin },
-        body: await encodeReply([]),
+        headers: { "Next-Action": id, Origin: origin },
+        body: await encodeReply(args),
       },
       signedIn,
     )
   ).text();
 }
+const fetchDiscord = (signedIn = true) =>
+  callAction("fetchDiscordTeams", [], signedIn);
 async function save(fields, signedIn = true) {
   const form = new FormData();
   for (const [key, value] of Object.entries(fields))
@@ -286,6 +288,17 @@ Sub${index}#TEST`,
   // Discord import: action is admin-only and reports configuration problems.
   assert.match(await fetchDiscord(false), /Admin access required/);
   assert.match(await fetchDiscord(), /numeric channel ID/);
+  // The saved sign-up list is admin-only, starts empty, and rejects unknown IDs.
+  assert.match(await callAction("loadDiscordTeams", [], false), /Admin access required/);
+  assert.match(
+    await callAction("saveDiscordChoices", [[], {}], false),
+    /Admin access required/,
+  );
+  assert.match(await callAction("loadDiscordTeams", []), /"fetchedAt":""/);
+  assert.match(
+    await callAction("saveDiscordChoices", [["not-a-post"], {}]),
+    /Invalid team selection/,
+  );
   const drawn = Array.from({ length: 8 }, (_, i) =>
     [0, 4, 2, 6, 1].includes(i)
       ? { name: `Discord ${i}`, roster: [`D${i}#EUW`] }
@@ -380,7 +393,7 @@ Sub${index}#TEST`,
     /Admin access required/,
   );
   console.log(
-    "HTTP checks passed: public access, protected writes, credential login, admin page, live data, unchanged-poll 204, per-team saves, stale-save rejection, seeding validation, roster-preserving reseeds with targeted result clearing, winner advancement, corrections, Discord import auth/config, draws with byes, brackets beyond eight teams, resizing, and session revocation.",
+    "HTTP checks passed: public access, protected writes, credential login, admin page, live data, unchanged-poll 204, per-team saves, stale-save rejection, seeding validation, roster-preserving reseeds with targeted result clearing, winner advancement, corrections, Discord import auth/config, saved sign-up list, draws with byes, brackets beyond eight teams, resizing, and session revocation.",
   );
 } finally {
   const stopped = new Promise((resolve) => server.once("exit", resolve));

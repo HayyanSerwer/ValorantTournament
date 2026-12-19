@@ -1,6 +1,10 @@
 "use client";
-import { useState, useTransition } from "react";
-import { fetchDiscordTeams } from "./actions";
+import { useEffect, useRef, useState, useTransition } from "react";
+import {
+  fetchDiscordTeams,
+  loadDiscordTeams,
+  saveDiscordChoices,
+} from "./actions";
 import { MAX_SIZE, sizeFor } from "../../lib/bracket.mjs";
 import styles from "./admin.module.css";
 
@@ -21,6 +25,48 @@ export default function DiscordPanel({ event, drawing, onDraw, onClose }) {
   const [selected, setSelected] = useState(new Set());
   const [names, setNames] = useState({});
   const [loading, startLoading] = useTransition();
+  // "saved" | "saving" | "error": whether ticks and name fixes are stored.
+  const [stored, setStored] = useState("saved");
+  const dirtyChoices = useRef(false);
+
+  function show(result) {
+    setData(result);
+    setSelected(new Set(result.selected));
+    setNames(result.names);
+    dirtyChoices.current = false;
+    setStored("saved");
+  }
+
+  // Opening the panel shows the list saved by the last fetch.
+  useEffect(() => {
+    let active = true;
+    loadDiscordTeams()
+      .then((result) => {
+        if (!active) return;
+        if (result.error) setError(result.error);
+        else if (result.fetchedAt) show(result);
+      })
+      .catch(() => active && setError("Could not load the saved list."));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Ticks and name fixes save themselves shortly after each change.
+  useEffect(() => {
+    if (!dirtyChoices.current) return;
+    setStored("saving");
+    const timer = setTimeout(async () => {
+      let result;
+      try {
+        result = await saveDiscordChoices([...selected], names);
+      } catch {
+        result = { error: "offline" };
+      }
+      setStored(result.error ? "error" : "saved");
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [selected, names]);
 
   function load() {
     setError("");
@@ -32,17 +78,7 @@ export default function DiscordPanel({ event, drawing, onDraw, onClose }) {
         result = { error: "Could not reach the server. Try again." };
       }
       if (result.error) return setError(result.error);
-      setData(result);
-      setNames({});
-      // Default: every readable entry, in posting order.
-      setSelected(
-        new Set(
-          result.teams
-            .filter((team) => team.name)
-            .slice(0, MAX_SIZE)
-            .map((team) => team.id),
-        ),
-      );
+      show(result);
     });
   }
 
@@ -68,6 +104,7 @@ export default function DiscordPanel({ event, drawing, onDraw, onClose }) {
     const next = new Set(selected);
     if (next.has(id)) next.delete(id);
     else next.add(id);
+    dirtyChoices.current = true;
     setSelected(next);
   }
 
@@ -81,6 +118,16 @@ export default function DiscordPanel({ event, drawing, onDraw, onClose }) {
               ? `${data.channel} · ${data.teams.length} with ✅ · ${data.unapproved} without`
               : "Reads posts with a ✅ reaction from the registration channel."}
           </p>
+          {data && (
+            <p className={styles.savedNote} role="status">
+              Saved list from {when(data.fetchedAt)}.{" "}
+              {stored === "saving"
+                ? "Saving your changes…"
+                : stored === "error"
+                  ? "Could not save your last change. It will retry on the next edit."
+                  : "Ticks and name fixes are saved."}
+            </p>
+          )}
         </div>
         <button
           type="button"
@@ -102,7 +149,7 @@ export default function DiscordPanel({ event, drawing, onDraw, onClose }) {
           {loading
             ? "Reading channel…"
             : data
-              ? "Refresh"
+              ? "Fetch again"
               : "Fetch registrations"}
         </button>
       </div>
@@ -148,9 +195,10 @@ export default function DiscordPanel({ event, drawing, onDraw, onClose }) {
                         maxLength={40}
                         placeholder="Team name"
                         aria-label="Team name"
-                        onChange={(e) =>
-                          setNames({ ...names, [team.id]: e.target.value })
-                        }
+                        onChange={(e) => {
+                          dirtyChoices.current = true;
+                          setNames({ ...names, [team.id]: e.target.value });
+                        }}
                       />
                       <p className={styles.players}>
                         {team.players.length

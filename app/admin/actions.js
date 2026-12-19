@@ -2,6 +2,12 @@
 import { getSession } from "../../auth";
 import { isAdminSession } from "../../lib/admin-policy";
 import { mutateEvent } from "../../lib/event-store";
+import { readJson, updateJson } from "../../lib/json-store.mjs";
+import {
+  applyChoices,
+  emptyRegistrations,
+  mergeFetch,
+} from "../../lib/registrations.mjs";
 import { updateMatch } from "../../lib/bracket.mjs";
 import {
   parseOrder,
@@ -105,12 +111,25 @@ export async function saveEvent(previous, formData) {
   }
 }
 
-/** Reads approved (✅) registrations from the configured Discord channel. */
+const registrationsFile = "registrations.json";
+
+/** The saved sign-up list from the last fetch, with the admins' choices. */
+export async function loadDiscordTeams() {
+  if (!isAdminSession(await getSession()))
+    return { error: "Admin access required. Please sign in again." };
+  return readJson(registrationsFile, emptyRegistrations);
+}
+
+/**
+ * Reads approved (✅) registrations from the configured Discord channel and
+ * saves them, keeping earlier ticks and name fixes.
+ */
 export async function fetchDiscordTeams() {
   if (!isAdminSession(await getSession()))
     return { error: "Admin access required. Please sign in again." };
+  let fetched;
   try {
-    return await fetchRegistrations(discordConfig());
+    fetched = await fetchRegistrations(discordConfig());
   } catch (error) {
     return {
       error:
@@ -118,5 +137,26 @@ export async function fetchDiscordTeams() {
           ? error.message
           : "Could not read the Discord channel.",
     };
+  }
+  try {
+    return await updateJson(registrationsFile, emptyRegistrations, (saved) =>
+      mergeFetch(saved, fetched, new Date().toISOString()),
+    );
+  } catch {
+    return { error: "Read Discord, but could not save the list. Try again." };
+  }
+}
+
+/** Saves which teams are ticked and any corrected names. */
+export async function saveDiscordChoices(selected, names) {
+  if (!isAdminSession(await getSession()))
+    return { error: "Admin access required. Please sign in again." };
+  try {
+    await updateJson(registrationsFile, emptyRegistrations, (saved) =>
+      applyChoices(saved, selected, names),
+    );
+    return { ok: true };
+  } catch (error) {
+    return { error: error.message || "Could not save your choices." };
   }
 }
