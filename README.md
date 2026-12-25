@@ -33,7 +33,7 @@ The admin page (`/admin`) is one bracket view with a side panel.
 
 ## Discord match channels
 
-Set `DISCORD_MATCH_CATEGORY_ID` to the Discord category ID and use the existing `DISCORD_BOT_TOKEN`. Give the bot **View Channel** and **Manage Channels** in that category. New match channels use the category's permission overwrites, so set the category's visibility before creating them. Restart the app (or redeploy after setting the production variables).
+Match channels use the existing `DISCORD_BOT_TOKEN` and go in the same category as the existing match channel. Give the bot **View Channel** on that channel and **View Channel** and **Manage Channels** in its category. New match channels use the category's permission overwrites. Set `DISCORD_MATCH_CATEGORY_ID` only if you want to use a different category or remove the reference channel.
 
 In `/admin`, open a match and click **Add channel** once both teams are known. The panel links to the channel; **Delete channel** asks for confirmation before permanently removing the channel and its messages. The controls manage channels created by the app, not manually created channels. They do not post scheduling polls or change bracket results.
 

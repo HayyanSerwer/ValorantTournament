@@ -35,6 +35,7 @@ import {
   manageMatchChannel,
   matchChannelConfig,
   matchChannelDetails,
+  resolveMatchChannelCategory,
 } from "../../lib/discord-match-channels.mjs";
 
 const detailKeys = [
@@ -134,18 +135,19 @@ export async function discordMatchChannel(matchId, kind, revision, channelId) {
   if (!["load", "create", "delete"].includes(kind))
     return { error: "Invalid Discord channel action." };
   try {
-    const config = matchChannelConfig();
-    if (!config) return { unconfigured: true };
+    const settings = matchChannelConfig();
+    if (!settings) return { unconfigured: true };
     const event = await readEvent();
     const match = resolveBracket(event).find((item) => item.id === matchId);
     if (!match) return { error: "Match not found. Reload the bracket and try again." };
     const details = matchChannelDetails(event, match);
     const operation = { kind, channelId, details };
-    if (kind === "load") return await manageMatchChannel(config, matchId, operation);
     if (kind === "create" && event.revision !== revision)
       return { error: "The bracket changed. Reload the latest version before adding a channel." };
     if (kind === "create" && !details)
       return { error: "Both teams must be known to add a channel." };
+    const config = await resolveMatchChannelCategory(settings);
+    if (kind === "load") return await manageMatchChannel(config, matchId, operation);
 
     const key = `${config.categoryId}:${matchId}`;
     const owner = randomUUID();

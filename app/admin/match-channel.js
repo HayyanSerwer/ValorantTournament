@@ -41,7 +41,7 @@ export default function MatchChannel({ id, revision, ready, blocked }) {
     : busy === "create" ? "Adding channel…"
     : busy === "delete" ? "Deleting channel…"
     : result?.error ?? result?.message ?? (result?.unconfigured
-      ? "Set DISCORD_MATCH_CATEGORY_ID and the bot token to enable match channels."
+      ? "Set DISCORD_BOT_TOKEN to enable match channels."
       : channel ? (channel.previousMatchup ? "This channel is for a previous matchup." : "")
       : ready ? "No match channel yet." : "Both teams must be known to add a channel.");
 

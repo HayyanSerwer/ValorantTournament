@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resolveBracket, updateMatch } from "../lib/bracket.mjs";
-import { manageMatchChannel, matchChannelConfig, matchChannelDetails } from "../lib/discord-match-channels.mjs";
+import { manageMatchChannel, matchChannelConfig, matchChannelDetails, resolveMatchChannelCategory } from "../lib/discord-match-channels.mjs";
 import { defaultEvent } from "../lib/event-schema.mjs";
 
 const config = { token: "fake", categoryId: "111111111111111111" };
+const referenceId = "1584758957413630053";
 const guildId = "222222222222222222";
 const channelId = "333333333333333333";
 const manualId = "444444444444444444";
@@ -61,6 +62,33 @@ test("creates a channel inside the category and reuses it on repeat requests", a
     path: `/guilds/${guildId}/channels`, method: "POST",
     body: { ...details, type: 0, parent_id: config.categoryId, permission_overwrites: category.permission_overwrites },
   }]);
+});
+
+test("uses the category of the existing match channel when only the token is configured", async () => {
+  const { calls, fetchImpl: discord } = fakeDiscord([manual]);
+  const fetchImpl = (url, options) => {
+    if (new URL(url).pathname === `/api/v10/channels/${referenceId}`) {
+      assert.equal(options.method, "GET");
+      return Response.json({ ...manual, id: referenceId });
+    }
+    return discord(url, options);
+  };
+  const settings = matchChannelConfig({ DISCORD_BOT_TOKEN: "fake" });
+  const resolved = await resolveMatchChannelCategory(settings, fetchImpl);
+  const result = await manageMatchChannel(resolved, "SF1", { kind: "create", details }, fetchImpl);
+  assert.equal(result.channel.id, channelId);
+  assert.equal(calls.find(({ method }) => method === "POST").body.parent_id, config.categoryId);
+});
+
+test("accepts a category reference or explicit override and rejects an uncategorized reference", async () => {
+  const settings = matchChannelConfig({ DISCORD_BOT_TOKEN: "fake" });
+  assert.deepEqual(await resolveMatchChannelCategory(settings, async () =>
+    Response.json({ ...category, id: referenceId })), { token: "fake", categoryId: referenceId, guildId });
+  assert.equal(await resolveMatchChannelCategory(config, () => assert.fail("Override must not fetch the reference")), config);
+  await assert.rejects(resolveMatchChannelCategory(settings, async () =>
+    Response.json({ ...manual, parent_id: null })), /not inside a category/);
+  await assert.rejects(resolveMatchChannelCategory(settings, async () =>
+    new Response(null, { status: 404 })), /could not find the existing match channel/);
 });
 
 test("refuses manual, moved, and other-match channels and deletes only the selected managed channel", async () => {
