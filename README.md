@@ -33,9 +33,9 @@ The admin page (`/admin`) is one bracket view with a side panel.
 
 ## Discord match channels
 
-Match channels use the existing `DISCORD_BOT_TOKEN` and go in the same category as the existing match channel. Give the bot **View Channel** on that channel and **View Channel** and **Manage Channels** in its category. New match channels use the category's permission overwrites. Set `DISCORD_MATCH_CATEGORY_ID` only if you want to use a different category or remove the reference channel.
+Match channels use the existing `DISCORD_BOT_TOKEN` and go in the same category as the existing match channel. The bot needs access to the reference channel, the registration channel, and the ability to manage private channels. Set `DISCORD_MATCH_CATEGORY_ID` only if you want to use a different category or remove the reference channel.
 
-In `/admin`, open a match and click **Add channel** once both teams are known. The panel links to the channel; **Delete channel** asks for confirmation before permanently removing the channel and its messages. The controls manage channels created by the app, not manually created channels. They do not post scheduling polls or change bracket results.
+In `/admin`, open a match and click **Add channel** once both teams are known. New channels deny `@everyone` and grant access only to the two dedicated `Skirmish team · …` roles. The bot needs **Manage Roles** to create and assign them. It verifies that each role contains exactly the Discord members tagged on the **Teammates** line of the team's approved registration. The Riot ID rosters must match the bracket; ambiguous or missing registrations or mismatched roles prevent creation. Discord server administrators retain access. The panel links to the channel; **Delete channel** asks for confirmation before permanently removing the channel and its messages. The controls manage channels created by the app, not manually created channels. They do not post scheduling polls or change bracket results.
 
 ## Discord registration import
 

@@ -35,6 +35,7 @@ import {
   manageMatchChannel,
   matchChannelConfig,
   matchChannelDetails,
+  matchTeamMembers,
   resolveMatchChannelCategory,
 } from "../../lib/discord-match-channels.mjs";
 
@@ -141,7 +142,15 @@ export async function discordMatchChannel(matchId, kind, revision, channelId) {
     const match = resolveBracket(event).find((item) => item.id === matchId);
     if (!match) return { error: "Match not found. Reload the bracket and try again." };
     const details = matchChannelDetails(event, match);
-    const operation = { kind, channelId, details };
+    const operation = {
+      kind, channelId, details,
+      async resolveTeams(guildId) {
+        const registrations = await fetchRegistrations(discordConfig(), { includeMemberIds: true });
+        if (registrations.guildId !== guildId || registrations.truncated)
+          throw new DiscordError("Could not verify the full Discord registration list for this server.");
+        return matchTeamMembers(event, match, registrations.teams);
+      },
+    };
     if (kind === "create" && event.revision !== revision)
       return { error: "The bracket changed. Reload the latest version before adding a channel." };
     if (kind === "create" && !details)
@@ -149,12 +158,12 @@ export async function discordMatchChannel(matchId, kind, revision, channelId) {
     const config = await resolveMatchChannelCategory(settings);
     if (kind === "load") return await manageMatchChannel(config, matchId, operation);
 
-    const key = `${config.categoryId}:${matchId}`;
+    const key = "discord-match-channel-mutation";
     const owner = randomUUID();
     await updateJson(channelLocksFile, {}, (locks) => {
       if (locks[key]?.until > Date.now())
-        throw new DiscordError("Another admin is updating this Discord channel. Try again shortly.");
-      return { ...locks, [key]: { owner, until: Date.now() + 60_000 } };
+        throw new DiscordError("Another admin is updating Discord match channels. Try again shortly.");
+      return { ...locks, [key]: { owner, until: Date.now() + 120_000 } };
     });
     try {
       return await manageMatchChannel(config, matchId, operation);
