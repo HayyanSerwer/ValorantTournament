@@ -13,8 +13,10 @@ import {
   randomDraw,
   replaceTeams,
   reseed,
+  reseedCleared,
   resizeBracket,
   setByes,
+  swapPositions,
 } from "../../lib/admin-ops.mjs";
 import { validateEvent } from "../../lib/event-schema.mjs";
 import BracketBoard from "./bracket-board";
@@ -49,8 +51,13 @@ export default function EventEditor({ event: initial, username }) {
     return seedDirty ? reseed(snapshot, order) : snapshot;
   }, [snapshot, order, seedDirty, draw]);
   const draftCleared = useMemo(
-    () => (draftActive ? clearedResults(snapshot, view) : []),
-    [snapshot, view, draftActive],
+    () =>
+      draw
+        ? clearedResults(snapshot, view)
+        : seedDirty
+          ? reseedCleared(snapshot, order)
+          : [],
+    [snapshot, view, order, seedDirty, draw],
   );
   const holes = useMemo(() => emptyPairs(view), [view]);
   // Applies the bye fix on top of whatever draft is showing.
@@ -253,13 +260,10 @@ export default function EventEditor({ event: initial, username }) {
   }
 
   // During a draw, drags rearrange the draft seeds; otherwise the seeding.
-  function swap(a, b) {
+  // In later rounds the matches that feed each position move along with it.
+  function swap(round, a, b) {
     if (a === b) return;
-    const exchange = (list) => {
-      const next = [...list];
-      [next[a], next[b]] = [next[b], next[a]];
-      return next;
-    };
+    const exchange = (list) => swapPositions(list, round, a, b);
     if (draw) setDraw({ ...draw, seeds: exchange(draw.seeds) });
     else setOrder(exchange);
     setPanel((current) =>

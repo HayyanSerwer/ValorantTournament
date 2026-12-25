@@ -16,9 +16,11 @@ import {
   randomDraw,
   replaceTeams,
   reseed,
+  reseedCleared,
   resizeBracket,
   saveTeam,
   setByes,
+  swapPositions,
 } from "../lib/admin-ops.mjs";
 
 function populated() {
@@ -85,6 +87,81 @@ test("cross-quarterfinal reseed clears only affected results and keeps schedules
   assert.equal(next.matches.QF1.scheduled, "19:00 CET");
   assert.deepEqual(next.matches.QF1.scores, [0, 0]);
   assert.deepEqual(resolveBracket(next).at(-1).slots, ["SF1 winner", 5]);
+});
+
+const teamsIn = (event, id) =>
+  resolveBracket(event)
+    .find((match) => match.id === id)
+    .slots.map((slot) => event.teams[slot - 1] ?? slot);
+
+test("swapping semifinal teams moves their quarterfinals and keeps those results", () => {
+  let event = populated();
+  event = finish(event, "QF1", [0, 1]); // Team 2 advances
+  for (const id of ["QF2", "QF3", "QF4"]) event = finish(event, id);
+  event = updateMatch(event, "QF1", {
+    ...event.matches.QF1,
+    scheduled: "19:00 CET",
+  });
+  assert.deepEqual(teamsIn(event, "SF1"), ["Team 2", "Team 3"]);
+  assert.deepEqual(teamsIn(event, "SF2"), ["Team 5", "Team 7"]);
+  // SF1's first side <-> SF2's second side.
+  const order = swapPositions(identityOrder(8), 1, 0, 3);
+  assert.deepEqual(order, [6, 7, 2, 3, 4, 5, 0, 1]);
+  const next = validateEvent(reseed(event, order));
+  assert.deepEqual(teamsIn(next, "SF1"), ["Team 7", "Team 3"]);
+  assert.deepEqual(teamsIn(next, "SF2"), ["Team 5", "Team 2"]);
+  assert.deepEqual(next.rosters[7], event.rosters[1]);
+  assert.deepEqual(next.matches.QF4, {
+    status: "completed",
+    scores: [0, 1],
+    scheduled: "19:00 CET",
+  });
+  assert.equal(next.matches.QF1.scheduled, "");
+  assert.deepEqual(reseedCleared(event, order), []);
+});
+
+test("a later-round swap clears only the matches whose teams change", () => {
+  const event = played();
+  const across = swapPositions(identityOrder(8), 1, 0, 2);
+  assert.deepEqual(reseedCleared(event, across), ["SF1", "SF2", "GF"]);
+  const next = validateEvent(reseed(event, across));
+  for (const id of ["QF1", "QF2", "QF3", "QF4"])
+    assert.equal(next.matches[id].status, "completed");
+  for (const id of ["SF1", "SF2", "GF"])
+    assert.equal(next.matches[id].status, "pending");
+  // Swapping the finalists only trades sides, so every result survives.
+  const sides = swapPositions(identityOrder(8), 2, 0, 1);
+  assert.deepEqual(reseedCleared(event, sides), []);
+  const flipped = validateEvent(reseed(event, sides));
+  assert.deepEqual(flipped.matches.GF.scores, [1, 2]);
+  assert.equal(
+    flipped.teams[resolveBracket(flipped).at(-1).winner - 1],
+    "Team 1",
+  );
+});
+
+test("reseedCleared names a lost result even when another moves into its place", () => {
+  let event = finish(finish(populated(), "QF1"), "QF2");
+  // QF1's teams move whole to QF2, while QF2's are split up.
+  const order = [2, 4, 0, 1, 3, 5, 6, 7];
+  event = validateEvent(event);
+  const next = validateEvent(reseed(event, order));
+  assert.equal(next.matches.QF2.status, "completed");
+  assert.deepEqual(reseedCleared(event, order), ["QF2"]);
+});
+
+test("a team that got through on a bye can be swapped in the next round", () => {
+  const event = populated();
+  event.byes = true;
+  event.teams[1] = "";
+  event.rosters[1] = [];
+  const played = finish(event, "QF3");
+  assert.deepEqual(teamsIn(played, "SF1"), ["Team 1", "QF2 winner"]);
+  const order = swapPositions(identityOrder(8), 1, 0, 2);
+  const next = validateEvent(reseed(played, order));
+  assert.deepEqual(teamsIn(next, "SF1"), ["Team 5", "QF2 winner"]);
+  assert.deepEqual(teamsIn(next, "SF2"), ["Team 1", "QF4 winner"]);
+  assert.deepEqual(reseedCleared(played, order), []);
 });
 
 test("moving a team into an empty seed relocates it with members", () => {

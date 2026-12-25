@@ -273,16 +273,12 @@
   border: 1px solid var(--line);
   color: var(--text);
 }
-.cardButton:hover:not(:disabled) {
-  border-color: var(--muted);
-}
 .active {
   border-color: var(--red);
   box-shadow: 0 0 0 1px var(--red);
 }
-.locked:disabled {
+.locked {
   opacity: 0.4;
-  cursor: not-allowed;
 }
 .cardHead {
   display: flex;
@@ -295,8 +291,7 @@
   font-size: 12px;
   text-align: left;
 }
-button.cardHead:hover:not(:disabled),
-.cardButton:hover:not(:disabled) .cardHead {
+button.cardHead:hover:not(:disabled) {
   color: var(--text);
   background: #384047;
 }
@@ -423,7 +418,7 @@ button.cardHead:hover:not(:disabled),
   opacity: 0.55;
 }
 
-/* Move affordances: every quarterfinal seed is a legal target. */
+/* Move affordances: every slot in the same round is a legal target. */
 .target {
   outline: 1px dashed #75818c;
   outline-offset: -3px;
