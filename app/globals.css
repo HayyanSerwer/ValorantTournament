@@ -252,75 +252,16 @@ code {
 
 /* ---------- Bracket page ---------- */
 .bracket-page {
-  padding: 14px 0 0;
+  padding: 16px 0 48px;
 }
-.stage-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-.stage-hint {
+.bracket-hint {
+  margin: 0 0 14px;
   font-size: 13px;
   color: var(--faint);
 }
-.zoom-controls {
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--line);
-  background: var(--surface);
-}
-.zoom-controls button {
-  min-width: 34px;
-  height: 32px;
-  padding: 0 10px;
-  font-family: var(--display);
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text);
-}
-.zoom-controls button:hover:not(:disabled) {
-  background: var(--surface-raised);
-}
-.zoom-controls button:disabled {
-  color: var(--faint);
-  cursor: default;
-}
-.zoom-controls .zoom-fit {
-  border-left: 1px solid var(--line);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.zoom-value {
-  min-width: 48px;
-  font-family: var(--display);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  color: var(--muted);
-}
-.bracket-stage {
-  height: max(460px, calc(100vh - 230px));
-  overflow: auto;
-  padding: 18px;
-  background:
-    radial-gradient(circle at 1px 1px, #ffffff0d 1px, transparent 0) 0 0 / 22px 22px,
-    var(--surface-sunk);
-  border: 1px solid var(--line);
-  cursor: grab;
-  overscroll-behavior: contain;
-}
-.bracket-stage.is-dragging {
-  cursor: grabbing;
-  user-select: none;
-}
-.bracket-stage.is-dragging * {
-  cursor: grabbing;
-}
-.bracket-zoom {
-  width: max-content;
+/* Only phones, where even half size is too wide, get a sideways scroll. */
+.bracket-fit {
+  overflow-x: auto;
 }
 .bracket-page .bracket-scroll {
   overflow: visible;
@@ -1133,15 +1074,24 @@ code {
   font-size: 17px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  min-width: 16px;
-  text-align: right;
+  flex: none;
+  width: 40px;
+  text-align: center;
   color: var(--muted);
 }
+/* The winning score sits on a solid plate with a slanted leading edge. */
 .score.won {
-  color: var(--win);
+  background: var(--win);
+  color: #10251a;
+  clip-path: polygon(9px 0, 100% 0, 100% 100%, 0 100%);
+  padding-left: 5px;
 }
 .score.flash {
   animation: score-pop 0.6s var(--ease-out);
+}
+.score.won.flash {
+  transform-origin: right;
+  animation: plate-in 0.45s var(--ease-out);
 }
 
 .team-grid {
@@ -1434,8 +1384,20 @@ button.bracket-team {
   font-size: 14px;
 }
 .bracket-team.winner {
-  background: linear-gradient(90deg, #62d48f1f, transparent);
-  box-shadow: inset 3px 0 0 var(--win);
+  background: linear-gradient(90deg, transparent 35%, #62d48f24);
+}
+.bracket-team.winner .team-name {
+  font-weight: 700;
+}
+/* Scores share one column flush with the row's edge; the winner's plate fills
+   the row's full height. */
+.bracket-team .score {
+  margin: -6px -10px -6px 0;
+}
+.bracket-team .score.won {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
 }
 .bracket-team.loser .team-name {
   color: var(--faint);
@@ -1677,9 +1639,6 @@ form .button {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.win-mark {
-  margin-left: 0.25em;
-}
 .skip-link:focus {
   top: 12px;
 }
@@ -1705,6 +1664,11 @@ form .button {
   0% {
     transform: scale(1.5);
     color: var(--amber);
+  }
+}
+@keyframes plate-in {
+  from {
+    transform: scaleX(0);
   }
 }
 @keyframes shard-in {
@@ -1800,12 +1764,6 @@ form .button {
     gap: 22px;
     overflow-x: auto;
     scrollbar-width: none;
-  }
-  .stage-hint {
-    display: none;
-  }
-  .bracket-stage {
-    padding: 12px;
   }
   .account-link.quiet {
     font-size: 13px;

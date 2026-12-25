@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { logout } from "./auth-actions";
@@ -285,13 +285,15 @@ function Score({ match, index, flash }) {
   const pending = match.status === "pending";
   const value = pending ? "–" : match.scores[index];
   const won = match.winner !== null && match.winner === match.slots[index];
+  // Nothing was played in a bye, so there's no score to show.
+  if (match.bye) return won ? <span className="sr-only">Advances with a bye</span> : null;
   return (
     <span
       key={flash ? `${value}-${flash}` : "static"}
       className={`score ${flash ? "flash" : ""} ${won ? "won" : ""}`}
     >
       {pending ? <><span aria-hidden="true">{value}</span><span className="sr-only">No score yet</span></> : value}
-      {won && <><span className="win-mark" aria-hidden="true">✓</span><span className="sr-only"> Winner</span></>}
+      {won && <span className="sr-only"> Winner</span>}
     </span>
   );
 }
@@ -401,147 +403,31 @@ function Bracket({ fixtures, stages, flashes }) {
   );
 }
 
-const ZOOM_MIN = 0.5;
-const ZOOM_MAX = 1.4;
-const clampZoom = (value) =>
-  Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value)) * 100) / 100;
-
-// The bracket page: a fixed-height stage you drag around (or scroll inside)
-// instead of the whole page scrolling, with zoom and fit-to-width controls.
-function BracketStage({ fixtures, stages, flashes }) {
-  const stageRef = useRef(null);
-  const drag = useRef(null);
+// The bracket page: the bracket sits on the page and the page scrolls as
+// usual. If the rounds are wider than the page, the bracket shrinks to fit so
+// there's never a sideways scroll.
+const ROUND_MIN = 220; // matches .bracket min-width per round in globals.css
+const ROUND_GAP = 44;
+function BracketFit({ fixtures, stages, flashes }) {
+  const boxRef = useRef(null);
   const [zoom, setZoom] = useState(1);
-  const [dragging, setDragging] = useState(false);
-
-  const zoomRef = useRef(1);
-  zoomRef.current = zoom;
-  // Scales the bracket so every round fits the stage's width. The zoomed
-  // content's width divided by the current zoom gives its natural width.
-  const fit = useCallback(() => {
-    const el = stageRef.current;
-    const content = el?.firstElementChild;
-    if (!content) return;
-    const style = getComputedStyle(el);
-    const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    const natural = content.getBoundingClientRect().width / zoomRef.current;
-    setZoom(clampZoom(Math.min(1, room / natural)));
-  }, []);
   useEffect(() => {
-    const frame = requestAnimationFrame(fit);
-    return () => cancelAnimationFrame(frame);
-  }, [fit, stages.length]);
-
-  // The stage fills the window below it, so only the stage scrolls.
-  useEffect(() => {
-    const el = stageRef.current;
-    const size = () => {
-      const top = el.getBoundingClientRect().top + window.scrollY;
-      el.style.height = `${Math.max(420, window.innerHeight - top - 20)}px`;
-    };
-    size();
-    window.addEventListener("resize", size);
-    return () => window.removeEventListener("resize", size);
-  }, []);
-
-  // Ctrl/Cmd + wheel (and trackpad pinch) zooms; a plain wheel scrolls.
-  useEffect(() => {
-    const el = stageRef.current;
-    const onWheel = (event) => {
-      if (!event.ctrlKey && !event.metaKey) return;
-      event.preventDefault();
-      setZoom((current) => clampZoom(current * (event.deltaY > 0 ? 0.92 : 1.08)));
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, []);
-
-  function onPointerDown(event) {
-    if (event.pointerType !== "mouse" || event.button !== 0) return;
-    const el = stageRef.current;
-    drag.current = {
-      x: event.clientX,
-      y: event.clientY,
-      left: el.scrollLeft,
-      top: el.scrollTop,
-      moved: false,
-      id: event.pointerId,
-    };
-  }
-  function onPointerMove(event) {
-    const state = drag.current;
-    if (!state) return;
-    const dx = event.clientX - state.x;
-    const dy = event.clientY - state.y;
-    if (!state.moved && Math.hypot(dx, dy) < 5) return;
-    if (!state.moved) {
-      state.moved = true;
-      stageRef.current.setPointerCapture(state.id);
-      setDragging(true);
-    }
-    stageRef.current.scrollLeft = state.left - dx;
-    stageRef.current.scrollTop = state.top - dy;
-  }
-  function endDrag() {
-    if (!drag.current) return;
-    // Leave the "moved" flag for the click that follows a drag to swallow.
-    const moved = drag.current.moved;
-    drag.current = moved ? { moved: true, ended: true } : null;
-    setDragging(false);
-  }
-  function swallowDragClick(event) {
-    if (drag.current?.ended) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-    drag.current = null;
-  }
-
+    const box = boxRef.current;
+    const rounds = stages.length;
+    const natural = Math.max(rounds * ROUND_MIN, rounds * 190 + (rounds - 1) * ROUND_GAP);
+    const update = () =>
+      setZoom(Math.max(0.5, Math.min(1, Math.floor((box.clientWidth / natural) * 100) / 100)));
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [stages.length]);
   return (
-    <>
-      <div className="stage-bar">
-        <span className="stage-hint">
-          Drag to move around · Click a team to trace its run
-        </span>
-        <div className="zoom-controls" role="group" aria-label="Zoom">
-          <button
-            type="button"
-            aria-label="Zoom out"
-            disabled={zoom <= ZOOM_MIN}
-            onClick={() => setZoom((current) => clampZoom(current - 0.1))}
-          >
-            −
-          </button>
-          <span className="zoom-value" aria-live="polite">
-            {Math.round(zoom * 100)}%
-          </span>
-          <button
-            type="button"
-            aria-label="Zoom in"
-            disabled={zoom >= ZOOM_MAX}
-            onClick={() => setZoom((current) => clampZoom(current + 0.1))}
-          >
-            +
-          </button>
-          <button type="button" className="zoom-fit" onClick={fit}>
-            Fit
-          </button>
-        </div>
+    <div ref={boxRef} className="bracket-fit">
+      <div style={{ zoom, width: zoom < 1 ? `${100 / zoom}%` : "100%" }}>
+        <Bracket fixtures={fixtures} stages={stages} flashes={flashes} />
       </div>
-      <div
-        ref={stageRef}
-        className={`bracket-stage ${dragging ? "is-dragging" : ""}`}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onClickCapture={swallowDragClick}
-      >
-        <div className="bracket-zoom" style={{ zoom }}>
-          <Bracket fixtures={fixtures} stages={stages} flashes={flashes} />
-        </div>
-      </div>
-    </>
+    </div>
   );
 }
 
@@ -803,7 +689,8 @@ export default function Home({
         )}
         {view === "bracket" ? (
           <section className="bracket-page" id="event-content" aria-label="Playoff bracket">
-            <BracketStage fixtures={fixtures} stages={stages} flashes={flashes} />
+            <p className="bracket-hint">Click a team to trace its run</p>
+            <BracketFit fixtures={fixtures} stages={stages} flashes={flashes} />
           </section>
         ) : (
           <div className="content-layout">
@@ -1023,7 +910,6 @@ export default function Home({
           </div>
         )}
       </main>
-      {view !== "bracket" && (
       <footer className="footer">
         <div className="site-container">
           <Link href="/" className="footer-logo">
@@ -1032,7 +918,6 @@ export default function Home({
           <span>Independent community tournament</span>
         </div>
       </footer>
-      )}
       <SecretCorner />
       </div>
     </TeamContext.Provider>
