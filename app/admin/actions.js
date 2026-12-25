@@ -1,4 +1,5 @@
 "use server";
+import { randomUUID } from "node:crypto";
 import { getSession } from "../../auth";
 import { isAdminSession } from "../../lib/admin-policy";
 import { mutateEvent, readEvent } from "../../lib/event-store";
@@ -16,7 +17,7 @@ import {
   rankConfig,
   rosterIds,
 } from "../../lib/ranks.mjs";
-import { updateMatch } from "../../lib/bracket.mjs";
+import { resolveBracket, updateMatch } from "../../lib/bracket.mjs";
 import {
   parseOrder,
   replaceTeams,
@@ -30,6 +31,11 @@ import {
   discordConfig,
   fetchRegistrations,
 } from "../../lib/discord.mjs";
+import {
+  manageMatchChannel,
+  matchChannelConfig,
+  matchChannelDetails,
+} from "../../lib/discord-match-channels.mjs";
 
 const detailKeys = [
   "title",
@@ -120,6 +126,50 @@ export async function saveEvent(previous, formData) {
 }
 
 const registrationsFile = "registrations.json";
+const channelLocksFile = "discord-match-channel-locks.json";
+
+export async function discordMatchChannel(matchId, kind, revision, channelId) {
+  if (!isAdminSession(await getSession()))
+    return { error: "Admin access required. Please sign in again." };
+  if (!["load", "create", "delete"].includes(kind))
+    return { error: "Invalid Discord channel action." };
+  try {
+    const config = matchChannelConfig();
+    if (!config) return { unconfigured: true };
+    const event = await readEvent();
+    const match = resolveBracket(event).find((item) => item.id === matchId);
+    if (!match) return { error: "Match not found. Reload the bracket and try again." };
+    const details = matchChannelDetails(event, match);
+    const operation = { kind, channelId, details };
+    if (kind === "load") return await manageMatchChannel(config, matchId, operation);
+    if (kind === "create" && event.revision !== revision)
+      return { error: "The bracket changed. Reload the latest version before adding a channel." };
+    if (kind === "create" && !details)
+      return { error: "Both teams must be known to add a channel." };
+
+    const key = `${config.categoryId}:${matchId}`;
+    const owner = randomUUID();
+    await updateJson(channelLocksFile, {}, (locks) => {
+      if (locks[key]?.until > Date.now())
+        throw new DiscordError("Another admin is updating this Discord channel. Try again shortly.");
+      return { ...locks, [key]: { owner, until: Date.now() + 60_000 } };
+    });
+    try {
+      return await manageMatchChannel(config, matchId, operation);
+    } finally {
+      await updateJson(channelLocksFile, {}, (locks) => {
+        if (locks[key]?.owner !== owner) return locks;
+        const remaining = { ...locks };
+        delete remaining[key];
+        return remaining;
+      }).catch(() => {});
+    }
+  } catch (error) {
+    return {
+      error: error instanceof DiscordError ? error.message : "Could not manage the Discord channel. Refresh before retrying.",
+    };
+  }
+}
 
 /** The saved sign-up list from the last fetch, with the admins' choices. */
 export async function loadDiscordTeams() {

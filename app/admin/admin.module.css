@@ -688,6 +688,30 @@ button.cardHead:hover:not(:disabled),
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
+.discordResult {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.copyFeedback {
+  color: var(--muted);
+  font-size: 12px;
+}
+.matchChannelActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.matchChannelActions:empty {
+  display: none;
+}
+.matchChannelActions a {
+  color: var(--text);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
 .actions {
   display: flex;
   justify-content: flex-end;

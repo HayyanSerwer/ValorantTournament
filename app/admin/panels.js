@@ -1,9 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fixturesOf, resolveBracket, updateMatch } from "../../lib/bracket.mjs";
 import { PLAYERS, ROSTER_MAX } from "../../lib/format.mjs";
 import { clearedResults, saveTeam } from "../../lib/admin-ops.mjs";
+import { discordResultMessage } from "../../lib/discord-result.mjs";
 import { validateEvent } from "../../lib/event-schema.mjs";
+import MatchChannel from "./match-channel";
 import styles from "./admin.module.css";
 
 export const matchName = (id) => (id === "GF" ? "Final" : id);
@@ -81,6 +83,39 @@ function Footer({ dirty, saving, error, cleared, label, onRevert, children }) {
   );
 }
 
+function DiscordResult({ message }) {
+  const preview = useRef(null);
+  const [feedback, setFeedback] = useState("");
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(message);
+      setFeedback("Copied!");
+    } catch {
+      setFeedback("Couldn’t copy automatically. Copy the selected text manually.");
+      preview.current?.focus();
+      preview.current?.select();
+    }
+  }
+
+  return (
+    <div className={styles.discordResult}>
+      <label className={styles.field}>
+        <span>Discord announcement</span>
+        <textarea ref={preview} readOnly rows={4} value={message} />
+      </label>
+      <div className={styles.actions}>
+        <span className={cx(styles.push, styles.copyFeedback)} role="status">
+          {feedback}
+        </span>
+        <button type="button" className={styles.ghost} onClick={copy}>
+          Copy for Discord
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function MatchPanel({ event, id, saving, onDirty, onSave, onClose }) {
   const match = resolveBracket(event).find((item) => item.id === id);
   const initial = {
@@ -91,6 +126,10 @@ export function MatchPanel({ event, id, saving, onDirty, onSave, onClose }) {
   const [draft, setDraft] = useState(initial);
   const target = match.format === "BO3" ? 2 : 1;
   const dirty = !sameJson(draft, initial);
+  const discordMessage =
+    draft.status === initial.status && sameJson(draft.scores, initial.scores)
+      ? discordResultMessage(event, match)
+      : null;
   useReportDirty(dirty, onDirty);
 
   const name = (slot) =>
@@ -250,6 +289,10 @@ export function MatchPanel({ event, id, saving, onDirty, onSave, onClose }) {
         label="Save match"
         onRevert={() => setDraft(initial)}
       />
+      {discordMessage && (
+        <DiscordResult key={discordMessage} message={discordMessage} />
+      )}
+      <MatchChannel id={id} revision={event.revision} ready={match.ready} blocked={saving} />
     </form>
   );
 }

@@ -26,10 +26,16 @@ The admin page (`/admin`) is one bracket view with a side panel.
 
 - **Seeding:** drag a team by its ⠿ handle onto any first-round seed to swap them (or click ⠿, then click the target seed; Esc cancels; works with keyboard and touch). Members always move with their team. Moves are a draft until you press **Save seeding**; the bar lists exactly which results the new seeding clears. A quarterfinal keeps its result when it still has the same two teams (sides swapped only); otherwise that quarterfinal and its later rounds reset. Schedules stay with the match. Semifinal and final slots fill from results only and cannot be dragged into.
 - **Teams & members:** click a team (or **+ Add team**) to rename it and add/remove up to two players plus one substitute (Enter adds; pasting several lines adds each). Renaming or member edits keep results; **Remove team** shows which results it clears before confirming. Player names / Riot IDs are public.
-- **Matches:** click a match header to set map wins (steppers or one-click final results), status, and time. BO1 finishes 1–0; the BO3 final 2–0 or 2–1. Completed results advance winners; if a correction changes a winner, the save button names the later results it clears.
+- **Matches:** click a match header to set map wins (steppers or one-click final results), status, and time. BO1 finishes 1–0; the BO3 final 2–0 or 2–1. Completed results advance winners; if a correction changes a winner, the save button names the later results it clears. After saving a completed result, use **Copy for Discord** in the match panel to copy the announcement and paste it into your channel. Nothing is posted automatically.
 - **Event details:** shown in the side panel whenever no match or team is open.
 - The header shows *All changes live*, *Unsaved changes*, *Saving…*, or *Offline*. With nothing unsaved, changes from other admins load automatically; with a draft open you are offered **Load latest** instead, and stale saves are rejected server-side. Leaving the page with unsaved edits asks first.
 - Public pages poll roughly every two seconds while visible and online, and back off after errors. Unchanged polls return an empty 204. Each server instance shares a one-second snapshot across polling requests; admin saves still read and write storage directly.
+
+## Discord match channels
+
+Set `DISCORD_MATCH_CATEGORY_ID` to the Discord category ID and use the existing `DISCORD_BOT_TOKEN`. Give the bot **View Channel** and **Manage Channels** in that category. New match channels use the category's permission overwrites, so set the category's visibility before creating them. Restart the app (or redeploy after setting the production variables).
+
+In `/admin`, open a match and click **Add channel** once both teams are known. The panel links to the channel; **Delete channel** asks for confirmation before permanently removing the channel and its messages. The controls manage channels created by the app, not manually created channels. They do not post scheduling polls or change bracket results.
 
 ## Discord registration import
 

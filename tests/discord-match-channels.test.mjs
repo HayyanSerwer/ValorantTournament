@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { resolveBracket, updateMatch } from "../lib/bracket.mjs";
+import { manageMatchChannel, matchChannelConfig, matchChannelDetails } from "../lib/discord-match-channels.mjs";
+import { defaultEvent } from "../lib/event-schema.mjs";
+
+const config = { token: "fake", categoryId: "111111111111111111" };
+const guildId = "222222222222222222";
+const channelId = "333333333333333333";
+const manualId = "444444444444444444";
+const category = {
+  type: 4,
+  guild_id: guildId,
+  permission_overwrites: [{ id: guildId, type: 0, allow: "0", deny: "1024" }],
+};
+const details = { name: "sf1-aces-vs-foxes", topic: "[valorant-tournament-match:SF1] Semifinals · Aces vs Foxes · BO1" };
+const managed = { id: channelId, guild_id: guildId, parent_id: config.categoryId, type: 0, ...details };
+const manual = { ...managed, id: manualId, topic: "Existing match chat" };
+
+function fakeDiscord(initial, configuredCategory = category) {
+  const calls = [];
+  let channels = [...initial];
+  async function fetchImpl(url, options) {
+    const path = new URL(url).pathname.replace("/api/v10", "");
+    const method = options.method;
+    const body = options.body ? JSON.parse(options.body) : undefined;
+    calls.push({ path, method, body });
+    if (path === `/channels/${config.categoryId}`) return Response.json(configuredCategory);
+    if (path === `/guilds/${guildId}/channels` && method === "GET") return Response.json(channels);
+    if (path === `/guilds/${guildId}/channels` && method === "POST") {
+      const channel = { ...body, id: channelId, guild_id: guildId };
+      channels.push(channel);
+      return Response.json(channel, { status: 201 });
+    }
+    const channel = channels.find((item) => path === `/channels/${item.id}`);
+    if (!channel) return new Response(null, { status: 404 });
+    if (method === "GET") return Response.json(channel);
+    assert.equal(method, "DELETE");
+    channels = channels.filter((item) => item.id !== channel.id);
+    return new Response(null, { status: 204 });
+  }
+  return { calls, fetchImpl };
+}
+
+test("later-round channel details use the actual advancing teams", () => {
+  let event = { ...defaultEvent, teams: ["Bye", "Aces", "Foxes", "Owls", "", "", "", ""] };
+  const semifinal = () => resolveBracket(event).find((match) => match.id === "SF1");
+  assert.equal(matchChannelDetails(event, semifinal()), null);
+  event = updateMatch(event, "QF1", { status: "completed", scores: [0, 1], scheduled: "" });
+  event = updateMatch(event, "QF2", { status: "completed", scores: [1, 0], scheduled: "" });
+  assert.deepEqual(matchChannelDetails(event, semifinal()), details);
+});
+
+test("creates a channel inside the category and reuses it on repeat requests", async () => {
+  const { calls, fetchImpl } = fakeDiscord([manual]);
+  const create = () => manageMatchChannel(config, "SF1", { kind: "create", details }, fetchImpl);
+  const first = await create();
+  assert.equal(first.channel.url, `https://discord.com/channels/${guildId}/${channelId}`);
+  assert.deepEqual((await create()).channel, first.channel);
+  assert.deepEqual(calls.filter(({ method }) => method === "POST"), [{
+    path: `/guilds/${guildId}/channels`, method: "POST",
+    body: { ...details, type: 0, parent_id: config.categoryId, permission_overwrites: category.permission_overwrites },
+  }]);
+});
+
+test("refuses manual, moved, and other-match channels and deletes only the selected managed channel", async () => {
+  for (const unsafe of [manual, { ...managed, parent_id: manualId }, { ...managed, topic: details.topic.replace("SF1", "SF2") }]) {
+    const { calls, fetchImpl } = fakeDiscord([unsafe]);
+    await assert.rejects(manageMatchChannel(config, "SF1", { kind: "delete", channelId: unsafe.id }, fetchImpl), /no longer belongs/);
+    assert.ok(calls.every(({ method }) => method !== "DELETE"));
+  }
+  const { fetchImpl } = fakeDiscord([manual, managed]);
+  const remove = () => manageMatchChannel(config, "SF1", { kind: "delete", channelId }, fetchImpl);
+  assert.equal((await remove()).message, "Discord channel deleted.");
+  assert.equal((await remove()).message, "Channel is already gone.");
+  assert.equal((await fetchImpl(`https://discord.com/api/v10/channels/${manualId}`, { method: "GET" })).status, 200);
+});
+
+test("does not create without valid setup and known category permissions", async () => {
+  assert.equal(matchChannelConfig({}), null);
+  assert.throws(() => matchChannelConfig({ DISCORD_BOT_TOKEN: "fake", DISCORD_MATCH_CATEGORY_ID: "bad" }), /numeric category ID/);
+  const { calls, fetchImpl } = fakeDiscord([], { ...category, permission_overwrites: undefined });
+  await assert.rejects(manageMatchChannel(config, "SF1", { kind: "create", details }, fetchImpl), /category's permissions/);
+  assert.ok(calls.every(({ method }) => method !== "POST"));
+});
